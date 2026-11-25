@@ -53,7 +53,6 @@ final class PairDevice
             // Revoke any existing device paired to this room.
             $room->activeDevice?->revoke();
 
-
             // Create a new device row paired to the room.
             $device = Device::create([
                 'room_id' => $room->id,

@@ -2,17 +2,16 @@
 
 namespace Modules\Rooms\Models;
 
+use Illuminate\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 use Modules\Rooms\Database\Factories\DeviceFactory;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Auth\Authenticatable;
-
 
 #[Fillable(['room_id', 'name', 'identifier', 'paired_at', 'last_seen_at', 'revoked_at'])]
 class Device extends Model
@@ -40,7 +39,6 @@ class Device extends Model
      * and it is never persisted.
      */
     public ?string $plainTextToken = null;
-
 
     /**
      * The room this device is paired to (null when revoked).
@@ -75,7 +73,7 @@ class Device extends Model
             $this->tokens()->delete();
             $this->update([
                 'revoked_at' => now(),
-                'room_id' => null
+                'room_id' => null,
             ]);
         });
     }

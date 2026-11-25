@@ -4,7 +4,6 @@ namespace Modules\Rooms;
 
 use Filament\Contracts\Plugin;
 use Filament\Panel;
-use Modules\Rooms\Filament\Resources\Rooms\RoomResource;
 
 class RoomsPlugin implements Plugin
 {
@@ -21,7 +20,7 @@ class RoomsPlugin implements Plugin
     public function register(Panel $panel): void
     {
         $panel->discoverResources(
-            in: __DIR__ . '/Filament/Resources',
+            in: __DIR__.'/Filament/Resources',
             for: 'Modules\\Rooms\\Filament\\Resources',
         );
     }

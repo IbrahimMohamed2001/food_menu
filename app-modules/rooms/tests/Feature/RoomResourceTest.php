@@ -1,16 +1,15 @@
 <?php
 
 use App\Models\User;
-use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
 use Modules\Rooms\Filament\Resources\Rooms\Actions\GeneratePairingCodeAction;
+use Modules\Rooms\Filament\Resources\Rooms\Actions\UnpairTabletAction;
 use Modules\Rooms\Filament\Resources\Rooms\Pages\CreateRoom;
 use Modules\Rooms\Filament\Resources\Rooms\Pages\EditRoom;
 use Modules\Rooms\Filament\Resources\Rooms\Pages\ListRooms;
 use Modules\Rooms\Filament\Resources\Rooms\RoomResource;
 use Modules\Rooms\Models\Device;
 use Modules\Rooms\Models\Room;
-use Modules\Rooms\Filament\Resources\Rooms\Actions\UnpairTabletAction;
 
 it('returns 403 to non-administrators opening room management', function () {
     $this->actingAs(User::factory()->menuManager()->create())
