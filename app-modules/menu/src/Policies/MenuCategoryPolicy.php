@@ -3,7 +3,6 @@
 namespace Modules\Menu\Policies;
 
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
 use Modules\Menu\Models\MenuCategory;
 
 class MenuCategoryPolicy
@@ -13,7 +12,7 @@ class MenuCategoryPolicy
      */
     public function viewAny(User $user): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
     /**
@@ -21,7 +20,7 @@ class MenuCategoryPolicy
      */
     public function view(User $user, MenuCategory $menuCategory): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
     /**
@@ -29,7 +28,7 @@ class MenuCategoryPolicy
      */
     public function create(User $user): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
     /**
@@ -37,7 +36,7 @@ class MenuCategoryPolicy
      */
     public function update(User $user, MenuCategory $menuCategory): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
     /**
@@ -45,22 +44,11 @@ class MenuCategoryPolicy
      */
     public function delete(User $user, MenuCategory $menuCategory): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, MenuCategory $menuCategory): bool
+    public function reorder(User $user): bool
     {
-        return false;
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, MenuCategory $menuCategory): bool
-    {
-        return false;
+        return $user->canManageMenu();
     }
 }

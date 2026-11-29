@@ -3,7 +3,6 @@
 namespace Modules\Menu\Policies;
 
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
 use Modules\Menu\Models\MenuItem;
 
 class MenuItemPolicy
@@ -13,7 +12,7 @@ class MenuItemPolicy
      */
     public function viewAny(User $user): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
     /**
@@ -21,7 +20,7 @@ class MenuItemPolicy
      */
     public function view(User $user, MenuItem $menuItem): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
     /**
@@ -29,7 +28,7 @@ class MenuItemPolicy
      */
     public function create(User $user): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
     /**
@@ -37,7 +36,7 @@ class MenuItemPolicy
      */
     public function update(User $user, MenuItem $menuItem): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
     /**
@@ -45,7 +44,7 @@ class MenuItemPolicy
      */
     public function delete(User $user, MenuItem $menuItem): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
     /**
@@ -53,7 +52,7 @@ class MenuItemPolicy
      */
     public function restore(User $user, MenuItem $menuItem): bool
     {
-        return false;
+        return $user->canManageMenu();
     }
 
     /**
