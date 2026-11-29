@@ -30,6 +30,7 @@ it('appends a new category to the end of the order', function () {
 
     Livewire::test(CreateMenuCategory::class)
         ->fillForm(['name' => 'Drinks', 'is_active' => true])
+        ->assertSchemaStateSet(['name' => 'Drinks'])
         ->call('create')
         ->assertHasNoFormErrors();
 
@@ -56,7 +57,7 @@ it('stores the item price in minor units and shows it back as a decimal', functi
         ->and($item->categories->pluck('id')->all())->toBe([$category->id]);
 
     Livewire::test(EditMenuItem::class, ['record' => $item->getRouteKey()])
-        ->assertFormSet(['price' => '125.50']);
+        ->assertSchemaStateSet(['price' => '125.50']);
 });
 
 it('archives and restores an item without deleting it', function () {
