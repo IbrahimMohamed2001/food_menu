@@ -20,7 +20,21 @@ class MenuItemResource extends Resource
 {
     protected static ?string $model = MenuItem::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static ?string $slug = 'menu-items';
+
+    protected static string|\UnitEnum|null $navigationGroup = 'Menu';
+
+    protected static ?string $navigationLabel = 'Items';
+
+    protected static ?int $navigationSort = 20;
+
+    protected static ?string $modelLabel = 'item';
+
+    protected static ?string $pluralModelLabel = 'items';
+
+    protected static ?string $recordTitleAttribute = 'name';
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCake;
 
     public static function form(Schema $schema): Schema
     {
