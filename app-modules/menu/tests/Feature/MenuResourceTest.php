@@ -66,12 +66,11 @@ it('archives and restores an item without deleting it', function () {
     Livewire::test(EditMenuItem::class, ['record' => $item->getRouteKey()])
         ->callAction('delete');
 
-    expect($item->fresh())->toBeNull()
+    expect(MenuItem::find($item->id))->toBeNull()
         ->and(MenuItem::withTrashed()->find($item->id)->trashed())->toBeTrue();
 
     Livewire::test(EditMenuItem::class, ['record' => $item->getRouteKey()])
         ->callAction('restore');
 
-    expect(MenuItem::find($item->id))->toBeNull()
-        ->and(MenuItem::withTrashed()->find($item->id)->trashed())->toBeTrue();
+    expect(MenuItem::find($item->id))->not->toBeNull();
 });
