@@ -1,10 +1,45 @@
 <?php
 
-namespace Modules\Menu\Http\Controllers\Http\Controllers\Api\V1;
+namespace Modules\Menu\Http\Controllers\Api\V1;
 
+use App\Support\Money;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Modules\Menu\Contracts\ReportsOrderingStatus;
+use Modules\Menu\Http\Resources\MenuCategoryResource;
+use Modules\Menu\Http\Resources\MenuItemResource;
+use Modules\Menu\Models\MenuCategory;
 
-class MenuController
+class MenuController extends Controller
 {
-    //
+    /**
+     * GET /api/v1/menu
+     *
+     * Two queries: active categories, and their items (archived items are dropped by the soft-delete scope).
+     * Every item is listed once; categories reference items by id in their own order.
+     */
+    public function show(Request $request, ReportsOrderingStatus $orderingStatus): JsonResponse
+    {
+        $categories = MenuCategory::query()
+            ->active()
+            ->with('items')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        $items = $categories->pluck('items')->flatten()->unique('id')->values();
+
+        return response()->json([
+            'data' => [
+                'ordering' => [
+                    'enabled' => $orderingStatus->isEnabled(),
+                    'message' => $orderingStatus->message(),
+                ],
+                'currency' => Money::currency(),
+                'categories' => MenuCategoryResource::collection($categories)->resolve($request),
+                'items' => MenuItemResource::collection($items)->resolve($request),
+            ],
+        ]);
+    }
 }
