@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "72c2b5c9556c3068062525acf9cb0779",
+    "content-hash": "7ad7b208d7b6a13943a38354b731bb06",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -4273,6 +4273,38 @@
                 "source": "https://github.com/marc-mabe/php-enum/tree/v4.7.2"
             },
             "time": "2025-09-14T11:18:39+00:00"
+        },
+        {
+            "name": "modules/menu",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/menu",
+                "reference": "e8d55116d21da5f3135bbc60192237aff4bc75c1"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Modules\\Menu\\Providers\\MenuServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Modules\\Menu\\": "src/",
+                    "Modules\\Menu\\Tests\\": "tests/",
+                    "Modules\\Menu\\Database\\Factories\\": "database/factories/",
+                    "Modules\\Menu\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         },
         {
             "name": "modules/rooms",
