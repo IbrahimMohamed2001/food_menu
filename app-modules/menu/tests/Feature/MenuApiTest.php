@@ -1,7 +1,86 @@
 <?php
 
-test('example', function () {
-    $response = $this->get('/');
+use Modules\Menu\Models\MenuCategory;
+use Modules\Menu\Models\MenuItem;
+use Modules\Rooms\Models\Device;
 
-    $response->assertStatus(200);
+function menuToken(): string
+{
+    return Device::factory()->create()->createToken('t')->plainTextToken;
+}
+
+it('returns ordering status, currency, categories and items', function () {
+    $category = MenuCategory::factory()->create(['name' => 'Desserts']);
+    $item = MenuItem::factory()->create(['name' => 'Dessert Box', 'price' => 12550, 'preparation_minutes' => 10]);
+    $category->items()->attach($item);
+
+    $this->withToken(menuToken())->getJson(route('api.v1.menu.show'))
+        ->assertOk()
+        ->assertJsonPath('data.ordering', ['enabled' => true, 'message' => null])
+        ->assertJsonPath('data.currency', 'EGP')
+        ->assertJsonPath('data.categories.0.name', 'Desserts')
+        ->assertJsonPath('data.categories.0.item_ids', [$item->id])
+        ->assertJsonPath('data.items.0.price.amount', 12550)
+        ->assertJsonPath('data.items.0.price.formatted', "EGP\u{00A0}125.50")
+        ->assertJsonPath('data.items.0.is_available', true)
+        ->assertJsonPath('data.items.0.preparation_minutes', 10);
+});
+
+it('lists an item once even when it belongs to several categories, in each category\'s own order', function () {
+    $desserts = MenuCategory::factory()->create(['sort_order' => 1]);
+    $kids = MenuCategory::factory()->create(['sort_order' => 2]);
+    $box = MenuItem::factory()->create();
+    $salad = MenuItem::factory()->create();
+
+    $desserts->items()->attach([$box->id => ['sort_order' => 1], $salad->id => ['sort_order' => 2]]);
+    $kids->items()->attach([$box->id => ['sort_order' => 2], $salad->id => ['sort_order' => 1]]);
+
+    $this->withToken(menuToken())->getJson(route('api.v1.menu.show'))
+        ->assertOk()
+        ->assertJsonCount(2, 'data.items')
+        ->assertJsonPath('data.categories.0.item_ids', [$box->id, $salad->id])
+        ->assertJsonPath('data.categories.1.item_ids', [$salad->id, $box->id]);
+});
+
+it('orders categories by sort_order', function () {
+    $second = MenuCategory::factory()->create(['sort_order' => 2]);
+    $first = MenuCategory::factory()->create(['sort_order' => 1]);
+
+    $this->withToken(menuToken())->getJson(route('api.v1.menu.show'))
+        ->assertJsonPath('data.categories.0.id', $first->id)
+        ->assertJsonPath('data.categories.1.id', $second->id);
+});
+
+it('hides inactive categories, archived items and items only in inactive categories, but shows sold-out items', function () {
+    $active = MenuCategory::factory()->create();
+    $inactive = MenuCategory::factory()->inactive()->create();
+
+    $visible = MenuItem::factory()->create();
+    $soldOut = MenuItem::factory()->soldOut()->create();
+    $archived = MenuItem::factory()->create();
+    $onlyInactive = MenuItem::factory()->create();
+
+    $active->items()->attach([$visible->id, $soldOut->id, $archived->id]);
+    $inactive->items()->attach([$onlyInactive->id]);
+    $archived->delete();
+
+    $response = $this->withToken(menuToken())->getJson(route('api.v1.menu.show'))->assertOk();
+
+    expect($response->json('data.categories'))->toHaveCount(1)
+        ->and(collect($response->json('data.items'))->pluck('id')->sort()->values()->all())
+        ->toBe(collect([$visible->id, $soldOut->id])->sort()->values()->all())
+        ->and(collect($response->json('data.items'))->firstWhere('id', $soldOut->id)['is_available'])->toBeFalse();
+});
+
+it('requires a device token', function () {
+    $this->getJson(route('api.v1.menu.show'))->assertUnauthorized();
+});
+
+it('refuses a revoked device', function () {
+    $device = Device::factory()->create();
+    $device->revoke();
+
+    $this->withToken($device->createToken('late')->plainTextToken)
+        ->getJson(route('api.v1.menu.show'))
+        ->assertForbidden();
 });
