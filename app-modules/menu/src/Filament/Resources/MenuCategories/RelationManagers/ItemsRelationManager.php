@@ -14,6 +14,8 @@ class ItemsRelationManager extends RelationManager
 {
     protected static string $relationship = 'items';
 
+    protected static ?string $inverseRelationship = 'categories';
+
     protected static ?string $title = 'Items';
 
     public function table(Table $table): Table
@@ -23,7 +25,7 @@ class ItemsRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('name'),
                 TextColumn::make('price')
-                    ->formatStateUsing(fn(int $state): string => Money::format($state)),
+                    ->formatStateUsing(fn (int $state): string => Money::format($state)),
                 IconColumn::make('is_available')
                     ->label('Available')
                     ->boolean(),

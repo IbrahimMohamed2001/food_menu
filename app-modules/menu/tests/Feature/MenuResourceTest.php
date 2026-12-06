@@ -1,9 +1,12 @@
 <?php
 
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
 use Modules\Menu\Filament\Resources\MenuCategories\MenuCategoryResource;
 use Modules\Menu\Filament\Resources\MenuCategories\Pages\CreateMenuCategory;
+use Modules\Menu\Filament\Resources\MenuCategories\Pages\EditMenuCategory;
+use Modules\Menu\Filament\Resources\MenuCategories\RelationManagers\ItemsRelationManager;
 use Modules\Menu\Filament\Resources\MenuItems\MenuItemResource;
 use Modules\Menu\Filament\Resources\MenuItems\Pages\CreateMenuItem;
 use Modules\Menu\Filament\Resources\MenuItems\Pages\EditMenuItem;
@@ -58,6 +61,36 @@ it('stores the item price in minor units and shows it back as a decimal', functi
 
     Livewire::test(EditMenuItem::class, ['record' => $item->getRouteKey()])
         ->assertSchemaStateSet(['price' => '125.50']);
+});
+
+it('attaches an item to a category from the category screen', function () {
+    $this->actingAs(User::factory()->menuManager()->create());
+    $category = MenuCategory::factory()->create();
+    $item = MenuItem::factory()->create();
+
+    Livewire::test(ItemsRelationManager::class, [
+        'ownerRecord' => $category,
+        'pageClass' => EditMenuCategory::class,
+    ])
+        ->callAction(TestAction::make('attach')->table(), ['recordId' => [$item->id]])
+        ->assertHasNoFormErrors();
+
+    expect($category->items()->pluck('menu_items.id')->all())->toBe([$item->id]);
+});
+
+it('rejects attaching an item that is already in the category', function () {
+    $this->actingAs(User::factory()->menuManager()->create());
+    $item = MenuItem::factory()->create();
+    $category = MenuCategory::factory()->hasAttached($item, [], 'items')->create();
+
+    Livewire::test(ItemsRelationManager::class, [
+        'ownerRecord' => $category,
+        'pageClass' => EditMenuCategory::class,
+    ])
+        ->callAction(TestAction::make('attach')->table(), ['recordId' => [$item->id]])
+        ->assertHasFormErrors(['recordId.0']);
+
+    expect($category->items()->count())->toBe(1);
 });
 
 it('archives and restores an item without deleting it', function () {
