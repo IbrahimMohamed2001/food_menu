@@ -16,6 +16,7 @@
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
         "modules/menu": "*",
+        "modules/ordering": "*",
         "modules/rooms": "*"
     },
     "require-dev": {
