@@ -1,0 +1,24 @@
+{
+	"name": "modules/ordering",
+	"description": "",
+	"type": "library",
+	"version": "1.0",
+	"license": "proprietary",
+	"require": {},
+	"autoload": {
+		"psr-4": {
+			"Modules\\Ordering\\": "src/",
+			"Modules\\Ordering\\Tests\\": "tests/",
+			"Modules\\Ordering\\Database\\Factories\\": "database/factories/",
+			"Modules\\Ordering\\Database\\Seeders\\": "database/seeders/"
+		}
+	},
+	"minimum-stability": "stable",
+	"extra": {
+		"laravel": {
+			"providers": [
+				"Modules\\Ordering\\Providers\\OrderingServiceProvider"
+			]
+		}
+	}
+}
