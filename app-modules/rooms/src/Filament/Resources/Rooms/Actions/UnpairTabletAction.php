@@ -24,7 +24,7 @@ class UnpairTabletAction extends Action
             ->color('danger')
             ->requiresConfirmation()
             ->modalDescription('The tablet loses access immediately and must be paired again with a new code.')
-            ->visible(fn(Room $record): bool => $record->activeDevice !== null)
+            ->visible(fn (Room $record): bool => $record->activeDevice !== null)
             ->action(function (Room $record, RevokeDevice $revokeDevice): void {
                 $device = $record->activeDevice;
 

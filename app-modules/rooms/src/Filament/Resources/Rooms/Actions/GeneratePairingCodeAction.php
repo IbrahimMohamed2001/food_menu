@@ -5,6 +5,7 @@ namespace Modules\Rooms\Filament\Resources\Rooms\Actions;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Js;
 use Modules\Rooms\Actions\GeneratePairingCode;
 use Modules\Rooms\Models\Room;
 
@@ -41,6 +42,16 @@ class GeneratePairingCodeAction extends Action
                     ->body(str("Enter **{$formatted}** on the tablet. The code expires in 15 minutes.")->markdown()->toHtmlString())
                     ->success()
                     ->persistent()
+                    ->actions([
+                        Action::make('copy_code')
+                            ->label('Copy code')
+                            ->icon('heroicon-o-clipboard-document')
+                            ->button()
+                            ->alpineClickHandler(
+                                'window.navigator.clipboard.writeText('.Js::from($formatted).')
+                                $tooltip('.Js::from('Code copied').', { theme: $store.theme })'
+                            ),
+                    ])
                     ->send();
             });
     }

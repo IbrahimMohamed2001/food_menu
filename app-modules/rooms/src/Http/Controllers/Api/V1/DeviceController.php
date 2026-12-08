@@ -5,7 +5,6 @@ namespace Modules\Rooms\Http\Controllers\Api\V1;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\RateLimiter;
 use Modules\Rooms\Actions\PairDevice;
 use Modules\Rooms\Exceptions\PairingCodeExpiredException;
 use Modules\Rooms\Exceptions\PairingCodeNotFoundException;
@@ -28,7 +27,7 @@ class DeviceController extends Controller
                 deviceName: $request->string('device_name')->toString() ?: null,
                 deviceIdentifier: $request->string('device_identifier')->toString() ?: null,
             );
-        } catch (PairingCodeNotFoundException | PairingCodeExpiredException | PairingCodeUsedException $e) {
+        } catch (PairingCodeNotFoundException|PairingCodeExpiredException|PairingCodeUsedException $e) {
             return response()->json([
                 'message' => 'The given data was invalid.',
                 'errors' => [

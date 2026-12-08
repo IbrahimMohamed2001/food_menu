@@ -2,7 +2,6 @@
 
 namespace Modules\Rooms\Actions;
 
-use Illuminate\Support\Str;
 use Modules\Rooms\Models\DevicePairingCode;
 use Modules\Rooms\Models\Room;
 
