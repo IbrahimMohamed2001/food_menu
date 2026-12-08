@@ -1,0 +1,59 @@
+<?php
+
+namespace Modules\Ordering\Actions;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Modules\Ordering\Enums\OrderStatus;
+use Modules\Ordering\Exceptions\InvalidStatusTransitionException;
+use Modules\Ordering\Exceptions\StatusReasonRequiredException;
+use Modules\Ordering\Models\Order;
+
+/**
+ * Moves an order to a new status on behalf of a staff member and records the change.
+ *
+ * The order row is locked and the transition re-checked inside the transaction,
+ * so two staff members cannot apply conflicting changes at the same moment.
+ * Authorizing the staff member is the caller's job.
+ */
+final class ChangeOrderStatus
+{
+    /**
+     * @param  string|null  $reason  Required to reject or cancel; it is then shown to the guest.
+     *                               For any other status it is kept only as the history note.
+     *
+     * @throws StatusReasonRequiredException
+     * @throws InvalidStatusTransitionException
+     */
+    public function execute(Order $order, OrderStatus $status, User $changedBy, ?string $reason = null): Order
+    {
+        $reason = filled($reason) ? trim($reason) : null;
+
+        if ($status->requiresReason() && $reason === null) {
+            throw new StatusReasonRequiredException($status);
+        }
+
+        return DB::transaction(function () use ($order, $status, $changedBy, $reason): Order {
+            $lockedOrder = Order::query()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+            $previousStatus = $lockedOrder->status;
+
+            if (! $previousStatus->canTransitionTo($status)) {
+                throw new InvalidStatusTransitionException($previousStatus, $status);
+            }
+
+            $lockedOrder->update([
+                'status' => $status,
+                'status_reason' => $status->requiresReason() ? $reason : null,
+            ]);
+
+            $lockedOrder->statusHistories()->create([
+                'old_status' => $previousStatus,
+                'new_status' => $status,
+                'changed_by_user_id' => $changedBy->id,
+                'note' => $reason,
+            ]);
+
+            return $lockedOrder;
+        });
+    }
+}
