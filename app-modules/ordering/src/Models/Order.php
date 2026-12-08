@@ -1,0 +1,98 @@
+<?php
+
+namespace Modules\Ordering\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Ordering\Database\Factories\OrderFactory;
+use Modules\Ordering\Enums\OrderStatus;
+use Modules\Rooms\Models\Device;
+use Modules\Rooms\Models\Room;
+
+/**
+ * A guest order. The integer id is the order number staff and guests see (#1042);
+ * the API identifies orders only by their ULID public_id.
+ */
+#[Fillable([
+    'room_id', 'device_id', 'status', 'status_reason', 'currency',
+    'subtotal', 'tax_amount', 'service_charge', 'delivery_fee', 'total', 'notes',
+])]
+class Order extends Model
+{
+    /** @use HasFactory<OrderFactory> */
+    use HasFactory, HasUlids;
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => OrderStatus::class,
+            'subtotal' => 'integer',
+            'tax_amount' => 'integer',
+            'service_charge' => 'integer',
+            'delivery_fee' => 'integer',
+            'total' => 'integer',
+        ];
+    }
+
+    /**
+     * Only public_id receives a ULID; id stays an auto-incrementing integer.
+     *
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['public_id'];
+    }
+
+    /**
+     * The room the order is delivered to.
+     */
+    public function room(): BelongsTo
+    {
+        return $this->belongsTo(Room::class);
+    }
+
+    /**
+     * The tablet that placed the order (null once the device row is deleted).
+     */
+    public function device(): BelongsTo
+    {
+        return $this->belongsTo(Device::class);
+    }
+
+    /**
+     * The ordered lines, in the order the guest added them.
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class)->orderBy('id');
+    }
+
+    /**
+     * Every status change, oldest first.
+     */
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(OrderStatusHistory::class)->orderBy('id');
+    }
+
+    /**
+     * Orders a room's tablet may see: that room's orders from the last 24 hours.
+     */
+    #[Scope]
+    protected function visibleToRoom(Builder $query, Room $room): void
+    {
+        $query->whereBelongsTo($room)->where('created_at', '>=', now()->subDay());
+    }
+}

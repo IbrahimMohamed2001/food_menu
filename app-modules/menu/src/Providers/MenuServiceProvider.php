@@ -17,7 +17,7 @@ class MenuServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // The ordering module rebinds this in M4 to expose the real pause switch.
+        // The ordering module overrides this binding with the real Pause ordering switch.
         $this->app->bindIf(ReportsOrderingStatus::class, AlwaysOpenOrderingStatus::class);
     }
 

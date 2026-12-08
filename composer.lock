@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "7ad7b208d7b6a13943a38354b731bb06",
+    "content-hash": "aaa16cc45cb147c0e6b7265a6e0e6eac",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -4300,6 +4300,43 @@
                     "Modules\\Menu\\Tests\\": "tests/",
                     "Modules\\Menu\\Database\\Factories\\": "database/factories/",
                     "Modules\\Menu\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "modules/ordering",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/ordering",
+                "reference": "3df9d23ff08a210003458fb2a4b7545bb4b52c93"
+            },
+            "require": {
+                "filament/filament": "^5.0",
+                "modules/menu": "*",
+                "modules/rooms": "*"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Modules\\Ordering\\Providers\\OrderingServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Modules\\Ordering\\": "src/",
+                    "Modules\\Ordering\\Tests\\": "tests/",
+                    "Modules\\Ordering\\Database\\Factories\\": "database/factories/",
+                    "Modules\\Ordering\\Database\\Seeders\\": "database/seeders/"
                 }
             },
             "license": [
