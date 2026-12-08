@@ -20,14 +20,14 @@ class OrderFactory extends Factory
         return [
             'room_id' => Room::factory(),
             'device_id' => null,
-            'status' => OrderStatu::Pending,
+            'status' => OrderStatus::Pending,
             'status_reason' => null,
             'currency' => Money::currency(),
             'subtotal' => fake()->numberBetween(1000, 50000),
             'tax_amount' => 0,
             'service_charge' => 0,
             'delivery_fee' => 0,
-            'total' => fn(array $attributes): int => $attributes['subtotal']
+            'total' => fn (array $attributes): int => $attributes['subtotal']
                 + $attributes['tax_amount'] + $attributes['service_charge'] + $attributes['delivery_fee'],
             'notes' => null,
         ];
