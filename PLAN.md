@@ -10,7 +10,7 @@
 
 | Date | Change |
 | --- | --- |
-| 2026-12-08 | Milestones M2, M3 and M4 delivered and merged; M5 is next. Recorded how the menu learns the pause state and the real module dependencies (§4.3), the optional staff note on status changes (§5.5–5.6), the test-database protection (§16, §17.3) and the known gaps left for M5–M6 (§17.2). |
+| 2026-12-08 | Milestones M2, M3 and M4 delivered and merged; M5 is next. Recorded how the menu learns the pause state and the real module dependencies (§4.3), the optional staff note on status changes (§5.5–5.6), the test-database protection (§16, §17.3) and the known gaps left for M5–M6 (§17.2). Later the same day: the test guard accepts `*_testing` databases such as `food_menu_testing`, and handling the deletion of a room that has orders moved into M5. |
 | 2026-11-23 | Updated with every decision agreed during implementation planning: database, code modules, money, devices, status workflow, deferred scope. Milestones M0 and M1 delivered. |
 | — | Initial planning baseline. |
 
@@ -246,7 +246,7 @@ app-modules/
 
 ### 4.3 Module rules
 
-- **Dependency direction:** `ordering` depends on `menu`, `rooms` and core. `menu` depends on `rooms` only for the tablet-authentication middleware (`EnsureDeviceIsActive`), and `rooms` depends only on core. Nothing in `rooms` or `menu` references `ordering`. For example, a room that has orders cannot be deleted because of the `orders.room_id` foreign key, and the Rooms screen should then say "deactivate it instead" (not built yet, see §17.2).
+- **Dependency direction:** `ordering` depends on `menu`, `rooms` and core. `menu` depends on `rooms` only for the tablet-authentication middleware (`EnsureDeviceIsActive`), and `rooms` depends only on core. Nothing in `rooms` or `menu` references `ordering`. For example, a room that has orders cannot be deleted because of the `orders.room_id` foreign key, and the Rooms screen should then say "deactivate it instead" (part of M5, see §17.2).
 - **Ordering status in the menu:** the menu API reports whether ordering is paused without knowing about orders. The `menu` module defines the `ReportsOrderingStatus` contract with an always-open fallback, and the `ordering` module binds `DatabaseOrderingStatus`, which reads `food_ordering_settings`.
 - **Declared dependencies:** each module lists the modules it depends on in its own `composer.json`.
 - **Filament:** each module ships a plugin (for example `OrderingPlugin`) that discovers its resources. The module's service provider registers that plugin with `Panel::configureUsing()`, so the admin panel provider never changes when a module is added.
@@ -1093,7 +1093,7 @@ This central service is not the hotel's food-ordering backend and is not require
 **Test-database protection (added 2026-12-08):** `RefreshDatabase` runs `migrate:fresh`, so a test run that reaches a real database wipes it. This happened once: an editor terminal exported `.env`, and those variables beat `phpunit.xml`. Two safeguards now prevent it:
 
 - `phpunit.xml` sets every test variable both as `<env … force="true">` and as `<server>`, because Laravel reads `$_SERVER` first. Variables exported by the shell never reach the tests.
-- `tests/TestCase::createApplication()` refuses to boot against any database other than in-memory SQLite or one whose name ends in `_test`. This also catches a cached config (`php artisan config:cache`).
+- `tests/TestCase::createApplication()` refuses to boot against any database other than in-memory SQLite or one whose name ends in `_testing`, such as `food_menu_testing` (§17.3). This also catches a cached config (`php artisan config:cache`).
 
 ### Backend tests
 
@@ -1143,15 +1143,17 @@ This central service is not the hotel's food-ordering backend and is not require
 | M2 | Rooms module | Rooms, devices and pairing codes. Pair, revoke and issue-code actions. Device middleware. `/devices` API. Rooms screen with Pair and Unpair. | Done (merged) |
 | M3 | Menu module | Categories, items and pivot ordering. Category and item screens. `/menu` API. | Done (merged) |
 | M4 | Ordering core | Ordering settings, orders, items and history. `OrderStatus`, `PlaceOrder`, `ChangeOrderStatus`, `OrderPlaced`. `/orders` API. | Done (merged) |
-| M5 | Staff order workflow | Orders screen, status actions, Pause/Resume ordering, new-order notifications. | Next |
+| M5 | Staff order workflow | Orders screen, status actions, Pause/Resume ordering, new-order notifications. Rooms screen: deleting a room that has orders says "deactivate it instead". | Next |
 | M6 | Wrap-up | Demo seed data, full test run including PostgreSQL (with its own PHPUnit configuration, §17.3), documentation updates. | Planned |
 
 Known gaps and notes for the next milestones:
 
-- **Deleting a room that has orders** fails with a database error (500) on the Rooms screen, because `orders.room_id` restricts the delete. §4.3 expects the screen to say "deactivate it instead". This is not scheduled yet.
+- **Deleting a room that has orders** fails with a database error (500) on the Rooms screen until M5, because `orders.room_id` restricts the delete. M5 makes the screen say "deactivate it instead" (§4.3).
 - **`ChangeOrderStatus` has no caller yet** and does not check permissions. The M5 Orders screen must authorize staff (order policy and the `pause-ordering` gate) and limit reasons to 255 characters.
 - **`OrderPlaced` has no listener yet.** M5 adds the new-order notification.
-- **PostgreSQL test run:** `phpunit.xml` now forces SQLite, so the run needs a dedicated PHPUnit configuration (M6). The `tests/TestCase` guard accepts database names ending in `_test`, while §17.3 uses `food_menu_testing`. Align the two in M6.
+- **PostgreSQL test run (M6):** `phpunit.xml` forces SQLite, so the run needs a dedicated PHPUnit configuration that changes only the database variables. The guard already accepts `food_menu_testing`. Two lessons from a trial run on 2026-12-08:
+  - `php artisan config:cache` is not a substitute. It bakes in the whole `.env` (`APP_ENV=local`, database sessions and cache), and under it 10 Filament-screen and console tests failed. All API, action and ordering tests passed. Re-check those 10 with the proper configuration.
+  - When the test database is missing, Laravel's migrate step creates it on the PostgreSQL server automatically, and the first run on a just-created database can fail spuriously. Create `food_menu_testing` up front (§17.3).
 
 InterNACHI/Modular 3.0.2 is installed for M2 onwards (`config/app-modules.php`, namespace `Modules`, directory `app-modules`).
 
@@ -1208,7 +1210,7 @@ Editors that load `.env` into their terminals, such as VS Code with `python.term
 | Admin panel | Filament 5 |
 | Android app | Kotlin |
 | Database | PostgreSQL 18 for development (Docker) and production. In-memory SQLite for the test suite. |
-| Test isolation | The suite can never use the development database: `phpunit.xml` forces in-memory SQLite and `tests/TestCase` refuses any other database except one named `*_test` (§16). |
+| Test isolation | The suite can never use the development database: `phpunit.xml` forces in-memory SQLite and `tests/TestCase` refuses any other database except one named `*_testing` (§16). |
 | Deployment isolation | Separate backend and database per hotel. |
 | Architecture | Modular monolith with InterNACHI/Modular: core plus the `rooms`, `menu` and `ordering` modules. |
 | Device authentication | Laravel Sanctum, one revocable token per tablet. |
