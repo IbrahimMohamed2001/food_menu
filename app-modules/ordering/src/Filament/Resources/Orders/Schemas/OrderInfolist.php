@@ -80,7 +80,7 @@ class OrderInfolist
                                 TableColumn::make('Time'),
                                 TableColumn::make('Status'),
                                 TableColumn::make('By'),
-                                TableColumn::make('Note'),
+                                TableColumn::make('Reason'),
                             ])
                             ->schema([
                                 TextEntry::make('created_at')
