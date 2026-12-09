@@ -2,9 +2,10 @@
 
 namespace Modules\Ordering\Enums;
 
+use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasLabel;
 
-enum OrderStatus: string implements HasLabel
+enum OrderStatus: string implements HasColor, HasLabel
 {
     case Pending = 'pending';
     case Confirmed = 'confirmed';
@@ -27,6 +28,31 @@ enum OrderStatus: string implements HasLabel
             self::Rejected => 'Rejected',
             self::Cancelled => 'Cancelled',
         };
+    }
+
+    public function getColor(): string
+    {
+        return match ($this) {
+            self::Pending => 'warning',
+            self::Confirmed, self::Preparing => 'info',
+            self::Ready, self::OutForDelivery => 'primary',
+            self::Delivered => 'success',
+            self::Rejected => 'danger',
+            self::Cancelled => 'gray',
+        };
+    }
+
+    /**
+     * The statuses of orders staff still have to handle: every status that is not final.
+     *
+     * @return list<self>
+     */
+    public static function active(): array
+    {
+        return array_values(array_filter(
+            self::cases(),
+            fn (self $status): bool => $status->allowedTransitions() !== [],
+        ));
     }
 
     /**
