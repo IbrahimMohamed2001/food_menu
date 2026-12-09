@@ -4,6 +4,7 @@ namespace Modules\Rooms\Filament\Resources\Rooms\Pages;
 
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Database\QueryException;
 use Modules\Rooms\Filament\Resources\Rooms\Actions\GeneratePairingCodeAction;
 use Modules\Rooms\Filament\Resources\Rooms\Actions\UnpairTabletAction;
 use Modules\Rooms\Filament\Resources\Rooms\RoomResource;
@@ -19,7 +20,29 @@ class EditRoom extends EditRecord
             GeneratePairingCodeAction::make(),
             UnpairTabletAction::make(),
             DeleteAction::make()
-                ->disabled(fn (Room $record): bool => $record->activeDevice !== null),
+                ->disabled(fn (Room $record): bool => $record->activeDevice !== null)
+                ->using(fn (Room $record): bool => $this->deleteUnlessReferenced($record))
+                ->failureNotificationTitle(fn (Room $record): string => "Room {$record->room_number} can't be deleted")
+                ->failureNotificationBody('It has order history, which must be kept. Deactivate the room instead, so it can no longer place orders.'),
         ];
+    }
+
+    /**
+     * Deletes the room, or returns false when the database refuses because other records
+     * still reference it. Orders do (orders.room_id restricts deletes), but this module
+     * does not know about orders, so it relies on the foreign key rather than a query.
+     */
+    private function deleteUnlessReferenced(Room $room): bool
+    {
+        try {
+            return (bool) $room->delete();
+        } catch (QueryException $exception) {
+            // SQLSTATE class 23 is an integrity constraint violation (SQLite 23000, PostgreSQL 23503).
+            if (! str_starts_with((string) $exception->getCode(), '23')) {
+                throw $exception;
+            }
+
+            return false;
+        }
     }
 }
