@@ -80,8 +80,8 @@ describe('order details', function () {
         $this->actingAs($operator);
         $order = Order::factory()
             ->for(Room::factory()->state(['room_number' => '305']))
-            ->withStatus(OrderStatus::Confirmed)
-            ->create(['subtotal' => 25100, 'notes' => 'Please knock softly']);
+            ->withStatus(OrderStatus::Rejected)
+            ->create(['subtotal' => 25100, 'notes' => 'Please knock softly', 'status_reason' => 'The kitchen is closed']);
         OrderItem::factory()->for($order)->create([
             'name_snapshot' => 'Oriental Dessert Box',
             'unit_price_snapshot' => 12550,
@@ -91,9 +91,9 @@ describe('order details', function () {
         $order->statusHistories()->create(['old_status' => null, 'new_status' => OrderStatus::Pending]);
         $order->statusHistories()->create([
             'old_status' => OrderStatus::Pending,
-            'new_status' => OrderStatus::Confirmed,
+            'new_status' => OrderStatus::Rejected,
             'changed_by_user_id' => $operator->id,
-            'note' => 'Called the room to check allergies',
+            'note' => 'The kitchen is closed',
         ]);
 
         $response = $this->get(OrderResource::getUrl('view', ['record' => $order]));
@@ -105,9 +105,7 @@ describe('order details', function () {
             ->assertSee('No nuts')
             ->assertSee("EGP\u{00A0}125.50")
             ->assertSee("EGP\u{00A0}251.00")
-            ->assertSee('Room tablet')
-            ->assertSee('Nour Hassan')
-            ->assertSee('Called the room to check allergies');
+            ->assertSeeInOrder(['Status history', 'Room tablet', 'Nour Hassan', 'The kitchen is closed']);
     });
 
     it('offers only the statuses the workflow allows next', function () {

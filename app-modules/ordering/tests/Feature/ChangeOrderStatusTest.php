@@ -42,7 +42,7 @@ it('shows the trimmed reason to the guest when an order is rejected', function (
     ]);
 });
 
-it('keeps a note on other changes in the history without showing it to the guest', function () {
+it('records no text for changes other than reject and cancel, even when a reason is given', function () {
     $staff = User::factory()->orderOperator()->create();
     $order = Order::factory()->withStatus(OrderStatus::Confirmed)->create();
 
@@ -52,7 +52,7 @@ it('keeps a note on other changes in the history without showing it to the guest
     $this->assertDatabaseHas('order_status_histories', [
         'order_id' => $order->id,
         'new_status' => 'preparing',
-        'note' => 'Started at 10:05',
+        'note' => null,
     ]);
 });
 
