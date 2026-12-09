@@ -10,7 +10,7 @@
 
 | Date | Change |
 | --- | --- |
-| 2026-12-09 | M5 (staff order workflow) delivered, awaiting review; M6 is next. Recorded the Orders screen and its status dialogs (§9.1–9.2), the new-order notification (§9.3, §11.1), the order policy (§8.2), how the Rooms screen refuses to delete a room that has orders (§4.3), the M5 tests (§16) and the remaining gaps (§17.2). The implementation choices made during M5 are listed for discussion in §18.4. |
+| 2026-12-09 | M5 (staff order workflow) delivered, awaiting review; M6 is next. Recorded the Orders screen and its status dialogs (§9.1–9.2), the new-order notification (§9.3, §11.1), the order policy (§8.2), how the Rooms screen refuses to delete a room that has orders (§4.3), the M5 tests (§16) and the remaining gaps (§17.2). The implementation choices made during M5 are listed for discussion in §18.4. Later the same day: dropped the optional staff note, so only Reject and Cancel take text (the reason the guest sees) and every other status change needs no typing (§5.5–5.6, §9.2, §18.1). |
 | 2026-12-08 | Milestones M2, M3 and M4 delivered and merged; M5 is next. Recorded how the menu learns the pause state and the real module dependencies (§4.3), the optional staff note on status changes (§5.5–5.6), the test-database protection (§16, §17.3) and the known gaps left for M5–M6 (§17.2). Later the same day: the test guard accepts `*_testing` databases such as `food_menu_testing`, and handling the deletion of a room that has orders moved into M5. |
 | 2026-11-23 | Updated with every decision agreed during implementation planning: database, code modules, money, devices, status workflow, deferred scope. Milestones M0 and M1 delivered. |
 | — | Initial planning baseline. |
@@ -465,7 +465,7 @@ Indexes: (`room_id`, `created_at`) for tablet history and (`status`, `created_at
 | `old_status` | string, nullable | `null` for the first row, created with the order. |
 | `new_status` | string | |
 | `changed_by_user_id` | FK `users`, nullable, null on delete | Staff member who made the change. |
-| `note` | string, nullable | The reason for reject or cancel. Other changes may carry an optional staff note, which is kept here only and never shown to the guest. |
+| `note` | string, nullable | The reason for reject or cancel. Empty for every other change. |
 | `created_at` | timestamp | When the change happened. |
 
 This audit trail supports operational reporting and investigating issues. Order status stays separate from the future payment status (§5.9).
@@ -494,6 +494,7 @@ delivered | rejected | cancelled → terminal
 - In the MVP only staff change statuses, and every change is written to `order_status_histories`.
 - Confirmation is always explicit. After that, staff may skip intermediate steps, so a small hotel can go straight from Confirmed to Delivered.
 - Reject is only possible while the order is `pending`. Cancel is possible from any non-terminal status.
+- Only reject and cancel carry text: the reason the guest sees. Every other change carries none, so staff move an order on without typing anything. `ChangeOrderStatus` ignores a reason given for any other status.
 - Transitions are re-checked inside a database transaction with a row lock, so two staff members cannot apply conflicting changes at the same moment.
 - `ChangeOrderStatus` (M4) implements these rules but does not check who is calling it. The Orders screen (M5) authorizes staff through `OrderPolicy::changeStatus` before calling it, and only offers the statuses `OrderStatus::canTransitionTo()` allows from the current one.
 
@@ -858,9 +859,9 @@ There is no separate Devices screen: tablet status lives on the Rooms screen. Th
 - The order time is shown as elapsed time ("5 minutes ago"), with the exact time on hover.
 - Each order shows an items summary, its total and a colored status badge.
 - Only the valid next statuses are offered. Reject and cancel ask for a reason, which is shown to the guest.
-- Every status change opens a short dialog, which also serves as the confirmation, because a change cannot be undone. For reject and cancel the dialog requires the reason for the guest (up to 255 characters). For any other change it offers an optional staff note (up to 255 characters), which guests never see.
+- Every status change opens a short dialog, which also serves as the confirmation, because a change cannot be undone. For reject and cancel the dialog requires the reason for the guest (up to 255 characters). For any other change it has no field and only asks for confirmation.
 - If another staff member changed the order first, the change is refused with "Status not changed" and the order's current status.
-- The details page shows the room, the guest's note, items, totals and the full status history: who changed what, when, and the note. The first history row reads "Room tablet". A row whose staff account was deleted reads "Deleted staff account". Tax, service charge and delivery fee are shown only when they are not zero.
+- The details page shows the room, the guest's note, items, totals and the full status history: who changed what, when, and the reason for a rejection or cancellation. The first history row reads "Room tablet". A row whose staff account was deleted reads "Deleted staff account". Tax, service charge and delivery fee are shown only when they are not zero.
 - While ordering is paused, the Orders screen says so under its title, including the message guests see. **Pause ordering** asks for an optional guest message (up to 255 characters) and pre-fills the last one, which **Resume ordering** keeps.
 - Times are shown in `APP_DISPLAY_TIMEZONE`.
 
@@ -1236,7 +1237,7 @@ Editors that load `.env` into their terminals, such as VS Code with `python.term
 | Menu language | Single language in the MVP. |
 | Item states | Sold out (`is_available`) and archived (soft delete). Orderable means available, not archived, and in an active category. |
 | Ordering on/off | Pause/Resume ordering switch with an optional guest-facing message. |
-| Status workflow | §5.6: forward skips after confirmation, cancel from any non-terminal status, reject only while pending, reasons required. Other changes may carry an optional staff note that guests never see. |
+| Status workflow | §5.6: forward skips after confirmation, cancel from any non-terminal status, reject only while pending, reasons required. Other changes carry no text, so staff can process orders quickly (optional staff note dropped 2026-12-09). |
 | Order identifiers | `public_id` (ULID) in the API. Order number `#<id>` for people. |
 | Tablet order history | The room's orders from the last 24 hours. |
 | Menu API | A single `GET /menu`, where every item appears once and categories carry ordered `item_ids`. |
@@ -1291,7 +1292,7 @@ These choices were made while implementing M5 and are not agreed decisions yet. 
 | --- | --- | --- | --- | --- |
 | 1 | New-order notifications are written immediately, not queued. | Filament queues them by default, and `.env` uses the database queue, so nobody would be notified unless a queue worker runs at the hotel. §11.1 also says not to introduce a queue without a concrete need. | Keep Filament's queued delivery and run `php artisan queue:work` under a process supervisor at every hotel. | Open |
 | 2 | A notification failure never fails the guest's order (`rescue()` in the listener). | The order is already saved when the listener runs. A `500` would make the guest order again, and idempotency keys only arrive in Phase 2. | Queue the listener, so a failure is retried by the worker. This needs a worker (see 1). | Open |
-| 3 | Every status change opens a dialog, including forward steps such as Confirm. | A change cannot be undone, so the dialog is the confirmation. It also holds the optional staff note (§5.5). | Forward steps change in one click, with no confirmation and no note. Only Reject and Cancel open a dialog. | Open |
+| 3 | Every status change opens a dialog, including forward steps such as Confirm. | A change cannot be undone, so the dialog is the confirmation. Since the staff note was dropped (2026-12-09), the forward-step dialog has no field and only confirms. | Forward steps change in one click, with no confirmation. Only Reject and Cancel open a dialog. | Open |
 | 4 | On the list, status actions sit in a **Status** menu on each row, so confirming takes three clicks (Status → Confirm → Confirm). | A confirmed order has up to five next statuses, which is too many buttons for a row. The order page shows them all as buttons. | Add one button per row for the usual next step (Confirm, Start preparing, Mark ready, Out for delivery, Mark delivered), and keep the menu for the rest. | Open |
 | 5 | The list shows the newest orders first, on every tab. | New orders appear at the top, where staff look after a notification. | Oldest first on the Active and Pending tabs (the order the kitchen works in), newest first on the history tabs. | Open |
 | 6 | **Resume ordering** keeps the pause message, and **Pause ordering** pre-fills it. | Most hotels pause each night with the same message, such as "Kitchen closed until 7 AM". Guests never see it while ordering is on. | Clear the message on resume, so each pause starts empty. | Open |
