@@ -3,13 +3,19 @@
 namespace Modules\Ordering\Http\Resources;
 
 use App\Support\Money;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Ordering\Models\Order;
 use Modules\Ordering\Models\OrderItem;
+use Modules\Ordering\Models\OrderStatusHistory;
 
 /**
  * The order payload for tablets. Expects the items and room relations to be loaded.
+ *
+ * status_history appears only when the statusHistories relation is loaded, so the
+ * order list can leave it out. It exposes each status and when it was set, never
+ * the staff member or the history note: the guest reads the reason in status_reason.
  *
  * @mixin Order
  */
@@ -44,6 +50,15 @@ class OrderResource extends JsonResource
             'total' => Money::toArray($this->total, $this->currency),
             'placed_at' => $this->created_at->toIso8601String(),
             'updated_at' => $this->updated_at->toIso8601String(),
+            'status_history' => $this->whenLoaded(
+                'statusHistories',
+                fn (Collection $statusHistories): array => $statusHistories->map(
+                    fn (OrderStatusHistory $entry): array => [
+                        'status' => $entry->new_status->value,
+                        'changed_at' => $entry->created_at->toIso8601String(),
+                    ],
+                )->all(),
+            ),
         ];
     }
 }

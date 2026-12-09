@@ -20,6 +20,7 @@ class OrderController extends Controller
      * GET /api/v1/orders
      *
      * The tablet's room's orders from the last 24 hours, newest first, 20 per page.
+     * The status history is left out to keep the list light; GET /orders/{id} returns it.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -53,7 +54,7 @@ class OrderController extends Controller
             ], 422);
         }
 
-        return OrderResource::make($order->load(['items', 'room']))
+        return OrderResource::make($order->load(['items', 'room', 'statusHistories']))
             ->response()
             ->setStatusCode(201);
     }
@@ -61,13 +62,14 @@ class OrderController extends Controller
     /**
      * GET /api/v1/orders/{publicId}
      *
-     * One order by its public id. Orders from other rooms or older than 24 hours are not found.
+     * One order by its public id, with its status history for the tablet's timeline.
+     * Orders from other rooms or older than 24 hours are not found.
      */
     public function show(Request $request, string $publicId): OrderResource
     {
         $order = Order::query()
             ->visibleToRoom($this->tabletRoom($request))
-            ->with(['items', 'room'])
+            ->with(['items', 'room', 'statusHistories'])
             ->where('public_id', $publicId)
             ->firstOrFail();
 
