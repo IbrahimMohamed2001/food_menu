@@ -28,6 +28,16 @@ test('only the agreed status transitions are allowed', function (OrderStatus $fr
     expect($from->canTransitionTo($to))->toBe($isAllowed);
 })->with('status transitions');
 
+test('every status that is not final counts as active', function () {
+    expect(OrderStatus::active())->toBe([
+        OrderStatus::Pending,
+        OrderStatus::Confirmed,
+        OrderStatus::Preparing,
+        OrderStatus::Ready,
+        OrderStatus::OutForDelivery,
+    ]);
+});
+
 test('only rejecting and cancelling require a reason', function (OrderStatus $status) {
     expect($status->requiresReason())->toBe(in_array($status, [OrderStatus::Rejected, OrderStatus::Cancelled], true));
 })->with(OrderStatus::cases());
