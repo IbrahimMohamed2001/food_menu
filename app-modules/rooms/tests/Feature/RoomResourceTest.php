@@ -107,6 +107,17 @@ it('hides the unpair action when no tablet is paired', function () {
         ->assertActionHidden(UnpairTabletAction::class);
 });
 
+it('deletes a room that nothing else refers to', function () {
+    $this->actingAs(User::factory()->admin()->create());
+    $room = Room::factory()->create();
+
+    Livewire::test(EditRoom::class, ['record' => $room->getRouteKey()])
+        ->callAction('delete')
+        ->assertNotified();
+
+    $this->assertModelMissing($room);
+});
+
 it('allows deleting a room once its tablet is unpaired', function () {
     $this->actingAs(User::factory()->admin()->create());
     $room = Room::factory()->create();
