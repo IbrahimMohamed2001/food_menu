@@ -17,6 +17,7 @@ use Modules\Ordering\Models\Order;
 /**
  * Builds one Filament action per status an order can move to. Each action is only offered
  * while the workflow allows that change from the order's current status (PLAN.md §5.6).
+ * Reject and cancel ask for the reason the guest sees; every other change only asks for confirmation.
  */
 final class OrderStatusActions
 {
@@ -59,14 +60,13 @@ final class OrderStatusActions
                 ? "The status changes to {$status->getLabel()}. The guest sees your reason on the tablet."
                 : "The status changes to {$status->getLabel()}.")
             ->modalSubmitActionLabel($label)
-            ->schema([
+            ->schema($status->requiresReason() ? [
                 Textarea::make('reason')
-                    ->label($status->requiresReason() ? 'Reason for the guest' : 'Staff note')
-                    ->helperText($status->requiresReason() ? null : 'Optional. Guests never see this note.')
-                    ->required($status->requiresReason())
+                    ->label('Reason for the guest')
+                    ->required()
                     ->maxLength(255)
                     ->rows(2),
-            ])
+            ] : null)
             ->action(function (Order $record, array $data, ChangeOrderStatus $changeOrderStatus) use ($status): void {
                 /** @var User $staffMember */
                 $staffMember = Auth::user();
