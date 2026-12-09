@@ -1,15 +1,16 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Approved implementation baseline, updated 2026-12-08
+**Status:** Approved implementation baseline, updated 2026-12-09
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
 
-> **How to read this document.** Sections 1–11 describe the agreed product and technical design. Section 12 is the roadmap, section 17 tracks delivery, and section 18 lists every decision, including what changed from the first draft of this plan. When the implementation and this document disagree, fix whichever is wrong in the same change.
+> **How to read this document.** Sections 1–11 describe the agreed product and technical design. Section 12 is the roadmap, section 17 tracks delivery, and section 18 lists every decision, including what changed from the first draft of this plan and the M5 choices still open for discussion (§18.4). When the implementation and this document disagree, fix whichever is wrong in the same change.
 
 | Date | Change |
 | --- | --- |
+| 2026-12-09 | M5 (staff order workflow) delivered, awaiting review; M6 is next. Recorded the Orders screen and its status dialogs (§9.1–9.2), the new-order notification (§9.3, §11.1), the order policy (§8.2), how the Rooms screen refuses to delete a room that has orders (§4.3), the M5 tests (§16) and the remaining gaps (§17.2). The implementation choices made during M5 are listed for discussion in §18.4. |
 | 2026-12-08 | Milestones M2, M3 and M4 delivered and merged; M5 is next. Recorded how the menu learns the pause state and the real module dependencies (§4.3), the optional staff note on status changes (§5.5–5.6), the test-database protection (§16, §17.3) and the known gaps left for M5–M6 (§17.2). Later the same day: the test guard accepts `*_testing` databases such as `food_menu_testing`, and handling the deletion of a room that has orders moved into M5. |
 | 2026-11-23 | Updated with every decision agreed during implementation planning: database, code modules, money, devices, status workflow, deferred scope. Milestones M0 and M1 delivered. |
 | — | Initial planning baseline. |
@@ -211,7 +212,7 @@ Microservices are not recommended for the MVP. They would add deployment, commun
 | Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin` | Done (M1) |
 | Rooms | `app-modules/rooms` | Rooms, tablets (devices), pairing codes, device authentication, `/devices` API | Done (M2) |
 | Menu | `app-modules/menu` | Categories, items, availability, `/menu` API | Done (M3) |
-| Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, new-order notifications, `/orders` API | Core done (M4); staff workflow next (M5) |
+| Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, new-order notifications, `/orders` API | Done (M4–M5) |
 | Hotel profile | future module | Hotel identity and admin-editable settings | Phase 2 |
 | Payments | future module | Payment preference and settlement recording | Phase 2 |
 | Availability | future module | Working hours and time-based availability | Phase 2 |
@@ -246,13 +247,13 @@ app-modules/
 
 ### 4.3 Module rules
 
-- **Dependency direction:** `ordering` depends on `menu`, `rooms` and core. `menu` depends on `rooms` only for the tablet-authentication middleware (`EnsureDeviceIsActive`), and `rooms` depends only on core. Nothing in `rooms` or `menu` references `ordering`. For example, a room that has orders cannot be deleted because of the `orders.room_id` foreign key, and the Rooms screen should then say "deactivate it instead" (part of M5, see §17.2).
+- **Dependency direction:** `ordering` depends on `menu`, `rooms` and core. `menu` depends on `rooms` only for the tablet-authentication middleware (`EnsureDeviceIsActive`), and `rooms` depends only on core. Nothing in `rooms` or `menu` references `ordering`. For example, a room that has orders cannot be deleted because of the `orders.room_id` foreign key. The Rooms screen does not look for orders. It catches the database's refusal (any integrity-constraint error, SQLSTATE class `23`) and tells staff that the room has order history and should be deactivated instead (M5).
 - **Ordering status in the menu:** the menu API reports whether ordering is paused without knowing about orders. The `menu` module defines the `ReportsOrderingStatus` contract with an always-open fallback, and the `ordering` module binds `DatabaseOrderingStatus`, which reads `food_ordering_settings`.
 - **Declared dependencies:** each module lists the modules it depends on in its own `composer.json`.
-- **Filament:** each module ships a plugin (for example `OrderingPlugin`) that discovers its resources. The module's service provider registers that plugin with `Panel::configureUsing()`, so the admin panel provider never changes when a module is added.
+- **Filament:** each module ships a plugin (for example `OrderingPlugin`) that discovers its resources. The module's service provider registers that plugin with `Panel::configureUsing()`, so the admin panel provider never changes when a module is added. `AdminPanelProvider` currently also registers the three plugins directly. That is harmless, because Filament keys plugins by id, but it contradicts this rule (§18.4).
 - **Routes:** Modular loads module route files without a middleware group or prefix, so every module wraps its API routes in `Route::middleware('api')->prefix('api/v1')->name('api.v1.')`.
 - **Auto-discovery:** Modular discovers each module's migrations, factories, policies, event listeners and Artisan commands.
-- **Generators:** use `php artisan make:<type> --module=<name>`. For Filament resources, use `make:filament-resource … --resource-namespace='Modules\<Name>\Filament\Resources' --model-namespace='Modules\<Name>\Models'`.
+- **Generators:** use `php artisan make:<type> --module=<name>`. For Filament resources, use `make:filament-resource … --resource-namespace='Modules\<Name>\Filament\Resources' --model-namespace='Modules\<Name>\Models'`. That generator still writes the files under `app/Filament/Resources/`, so move them into the module's `src/Filament/Resources/` afterwards. `make:class` ignores `--module`, so write plain classes such as actions by hand.
 - **Tests:** each module keeps its tests in its own `tests/` directory. They run in the `Modules` test suite.
 
 ### 4.4 Main architectural boundaries
@@ -494,7 +495,7 @@ delivered | rejected | cancelled → terminal
 - Confirmation is always explicit. After that, staff may skip intermediate steps, so a small hotel can go straight from Confirmed to Delivered.
 - Reject is only possible while the order is `pending`. Cancel is possible from any non-terminal status.
 - Transitions are re-checked inside a database transaction with a row lock, so two staff members cannot apply conflicting changes at the same moment.
-- `ChangeOrderStatus` (M4) implements these rules but does not check who is calling it. The Orders screen (M5) authorizes staff through policies before calling it.
+- `ChangeOrderStatus` (M4) implements these rules but does not check who is calling it. The Orders screen (M5) authorizes staff through `OrderPolicy::changeStatus` before calling it, and only offers the statuses `OrderStatus::canTransitionTo()` allows from the current one.
 
 ### 5.7 Future: variants and modifiers (Phase 3)
 
@@ -818,6 +819,7 @@ Message texts are illustrative. The status codes and error keys are the contract
 | Staff accounts | ✓ | – | – |
 
 - Permissions are enforced by Laravel policies plus a `pause-ordering` gate. Hiding a button is never a substitute for backend authorization.
+- `OrderPolicy` allows `viewAny`, `view` and `changeStatus` to administrators and order operators. Filament treats a policy method that does not exist as allowed, so the policy denies `create`, `update` and `delete` explicitly: orders only come from tablets.
 - Administrators cannot delete their own account or change their own role.
 
 ### 8.3 General security requirements
@@ -842,7 +844,7 @@ Filament is the hotel-facing administration interface at `/admin`.
 
 | Screen | Navigation group | Access | Main capabilities |
 | --- | --- | --- | --- |
-| Orders | Orders | Administrator, Order operator | Live list, refreshed every 10 s. Tabs Active, Pending, Delivered, Rejected/Cancelled and All, each with a count. Pending count badge in the navigation. Status actions, order details, Pause/Resume ordering. |
+| Orders | Orders | Administrator, Order operator | Live list, refreshed every 10 s, newest first. Tabs Active (the default), Pending, Delivered, Rejected/Cancelled and All, each with a count. Pending count badge in the navigation. Status actions (a **Status** menu on each row, buttons on the order page), an order details page, Pause/Resume ordering. Delivered in M5. |
 | Menu categories | Menu | Administrator, Menu manager | Create and edit categories, activate or deactivate them, reorder by drag-and-drop. Manage each category's items and their order. |
 | Menu items | Menu | Administrator, Menu manager | Create and edit items with image, price, categories and preparation time. Sold-out toggle in the list. Archive and restore. |
 | Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Tablet status and last activity. Pair tablet, Unpair tablet. |
@@ -856,12 +858,20 @@ There is no separate Devices screen: tablet status lives on the Rooms screen. Th
 - The order time is shown as elapsed time ("5 minutes ago"), with the exact time on hover.
 - Each order shows an items summary, its total and a colored status badge.
 - Only the valid next statuses are offered. Reject and cancel ask for a reason, which is shown to the guest.
-- The details page shows items, notes, totals and the full status history: who changed what, when, and the note.
+- Every status change opens a short dialog, which also serves as the confirmation, because a change cannot be undone. For reject and cancel the dialog requires the reason for the guest (up to 255 characters). For any other change it offers an optional staff note (up to 255 characters), which guests never see.
+- If another staff member changed the order first, the change is refused with "Status not changed" and the order's current status.
+- The details page shows the room, the guest's note, items, totals and the full status history: who changed what, when, and the note. The first history row reads "Room tablet". A row whose staff account was deleted reads "Deleted staff account". Tax, service charge and delivery fee are shown only when they are not zero.
+- While ordering is paused, the Orders screen says so under its title, including the message guests see. **Pause ordering** asks for an optional guest message (up to 255 characters) and pre-fills the last one, which **Resume ordering** keeps.
 - Times are shown in `APP_DISPLAY_TIMEZONE`.
 
 ### 9.3 Notifications
 
-Every new order sends a database notification to administrators and order operators. The bell in the panel checks for new ones every 15 seconds and links straight to the order. A dedicated Kitchen Display System can later provide a focused kitchen workflow without making the admin panel responsible for every operational need.
+Every new order sends a database notification to administrators and order operators. The bell in the panel checks for new ones every 15 seconds and links straight to the order.
+
+- The notification reads **New order #1042**, then "Room 305 · 3 items · EGP 251.00", with a **View order** button that opens the order and marks the notification as read. The link is relative (`/admin/orders/1042`), so it works whichever host name staff use to reach the panel.
+- Notifications are written immediately rather than queued, so they arrive without a queue worker. Filament queues them by default.
+- A notification failure is logged, and the guest's order still succeeds (§11.1).
+- The navigation badge with the pending count refreshes only when staff move to another page. The bell and the Orders list poll by themselves. A dedicated Kitchen Display System can later provide a focused kitchen workflow without making the admin panel responsible for every operational need.
 
 ---
 
@@ -911,7 +921,7 @@ Laravel API  →  PlaceOrder action  →  database transaction
                                             +----> Future webhook
 ```
 
-In the MVP, `OrderPlaced` triggers one listener, which sends the admin-panel notification. M4 dispatches the event (it implements `ShouldDispatchAfterCommit`), and the listener arrives with M5. Do not introduce a queue, message broker or distributed event infrastructure without a concrete need. Laravel's database queue is already configured if asynchronous processing becomes useful.
+In the MVP, `OrderPlaced` triggers one listener, `NotifyStaffOfNewOrder` (M5), which sends the admin-panel notification. M4 dispatches the event (it implements `ShouldDispatchAfterCommit`). The listener runs synchronously after the order's transaction has committed, so an exception inside it would still reach the tablet as a `500` for an order that was saved, and the guest might order again. The listener therefore reports its own failures (`rescue()`) instead of throwing them. Any future listener on `OrderPlaced` needs the same protection, or must be queued. Do not introduce a queue, message broker or distributed event infrastructure without a concrete need. Laravel's database queue is already configured if asynchronous processing becomes useful.
 
 ### 11.2 Integration adapters
 
@@ -1102,7 +1112,8 @@ This central service is not the hotel's food-ordering backend and is not require
 | Core (done, M0–M1) | `Money` conversion and formatting. Generic JSON 404 for the API. Panel access for every role. No public registration. Staff policy matrix. The Staff screen, including self-protection. `app:create-admin`. |
 | Rooms (M2) | Pairing succeeds with a valid code. Expired, used and unknown codes are rejected. Code normalization. A replacement tablet revokes the old token. The pairing rate limit. `/devices/me`. A revoked token gets 401. A staff session cannot call the API. Pair and unpair from the Rooms screen. |
 | Menu (M3) | Payload shape. No duplicate items. Pivot order. Inactive categories and archived items are excluded. The sold-out flag. The price input stores minor units. Role restrictions. |
-| Ordering (M4–M5) | Room and prices come from the server even when the client sends them. Snapshots are stored. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires (M4) and staff are notified (M5). 24-hour room scoping. Another room's order returns 404. Snapshots stay unchanged after a price change. Allowed and refused transitions, required reasons and history rows. A stale copy of an order cannot bypass the transition check. The menu reports the pause switch. Filament status actions and the pause button (M5). |
+| Ordering (M4) | Room and prices come from the server even when the client sends them. Snapshots are stored. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping. Another room's order returns 404. Snapshots stay unchanged after a price change. Allowed and refused transitions, required reasons and history rows. A stale copy of an order cannot bypass the transition check. The menu reports the pause switch. |
+| Ordering (M5) | Placing an order notifies administrators and order operators but not menu managers, with the order number, room, item count, total and a link. A failed notification still places the order and is reported. The order policy and `pause-ordering` matrix for every role, and no role can create, edit or delete orders. The Orders screen returns 403 to menu managers, opens on the Active tab, and each tab lists exactly its statuses. The navigation badge counts pending orders. Confirming from the list records the staff member. The order page offers only the allowed next statuses, rejects with a reason the guest sees, and refuses a missing reason or one over 255 characters. The order page shows the room, items, totals and full history. Pause stores a trimmed message, the screen says ordering is paused and offers Resume, Resume keeps the message, and Pause pre-fills it. The Rooms screen keeps a room that has orders and says to deactivate it, and still deletes a room without orders. |
 | Unit | The `OrderStatus` transition matrix. `Money`. |
 
 ### Android tests and manual checks
@@ -1143,14 +1154,14 @@ This central service is not the hotel's food-ordering backend and is not require
 | M2 | Rooms module | Rooms, devices and pairing codes. Pair, revoke and issue-code actions. Device middleware. `/devices` API. Rooms screen with Pair and Unpair. | Done (merged) |
 | M3 | Menu module | Categories, items and pivot ordering. Category and item screens. `/menu` API. | Done (merged) |
 | M4 | Ordering core | Ordering settings, orders, items and history. `OrderStatus`, `PlaceOrder`, `ChangeOrderStatus`, `OrderPlaced`. `/orders` API. | Done (merged) |
-| M5 | Staff order workflow | Orders screen, status actions, Pause/Resume ordering, new-order notifications. Rooms screen: deleting a room that has orders says "deactivate it instead". | Next |
-| M6 | Wrap-up | Demo seed data, full test run including PostgreSQL (with its own PHPUnit configuration, §17.3), documentation updates. | Planned |
+| M5 | Staff order workflow | Orders screen, status actions, Pause/Resume ordering, new-order notifications. Rooms screen: deleting a room that has orders says "deactivate it instead". | Done (in review) |
+| M6 | Wrap-up | Demo seed data, full test run including PostgreSQL (with its own PHPUnit configuration, §17.3), documentation updates. | Next |
 
 Known gaps and notes for the next milestones:
 
-- **Deleting a room that has orders** fails with a database error (500) on the Rooms screen until M5, because `orders.room_id` restricts the delete. M5 makes the screen say "deactivate it instead" (§4.3).
-- **`ChangeOrderStatus` has no caller yet** and does not check permissions. The M5 Orders screen must authorize staff (order policy and the `pause-ordering` gate) and limit reasons to 255 characters.
-- **`OrderPlaced` has no listener yet.** M5 adds the new-order notification.
+- **M5 choices to discuss:** see §18.4 before M5 is merged.
+- **M5 has only been verified by the test suite** (230 tests on in-memory SQLite). The Orders screen has not been checked in a browser yet, and the delete refusal on the Rooms screen has not been checked on PostgreSQL. On PostgreSQL the refusal is SQLSTATE `23503`, which the screen recognises as an integrity-constraint error. Check both during review or in M6.
+- **Two staff members changing the same order at the same moment.** The row lock in `ChangeOrderStatus` refuses the second change, and the Orders screen turns that into "Status not changed". No test covers that screen message: Filament re-checks the order's status before running an action, so a test cannot reach the race. The lock itself is covered by the stale-copy test.
 - **PostgreSQL test run (M6):** `phpunit.xml` forces SQLite, so the run needs a dedicated PHPUnit configuration that changes only the database variables. The guard already accepts `food_menu_testing`. Two lessons from a trial run on 2026-12-08:
   - `php artisan config:cache` is not a substitute. It bakes in the whole `.env` (`APP_ENV=local`, database sessions and cache), and under it 10 Filament-screen and console tests failed. All API, action and ordering tests passed. Re-check those 10 with the proper configuration.
   - When the test database is missing, Laravel's migrate step creates it on the PostgreSQL server automatically, and the first run on a just-created database can fail spuriously. Create `food_menu_testing` up front (§17.3).
@@ -1271,6 +1282,24 @@ Editors that load `.env` into their terminals, such as VS Code with `python.term
 - Tax, service charge and delivery fee rules, including rounding.
 - Which Android app versions are supported, and the API compatibility policy.
 - The backup, update and rollback procedure for each hotel installation.
+
+### 18.4 M5 choices to discuss
+
+These choices were made while implementing M5 and are not agreed decisions yet. Each one works as built and is covered by tests. Fill in the **Decision** column (keep, or switch to the alternative), and move kept choices into §18.1.
+
+| # | Choice made in M5 | Why | Alternative | Decision |
+| --- | --- | --- | --- | --- |
+| 1 | New-order notifications are written immediately, not queued. | Filament queues them by default, and `.env` uses the database queue, so nobody would be notified unless a queue worker runs at the hotel. §11.1 also says not to introduce a queue without a concrete need. | Keep Filament's queued delivery and run `php artisan queue:work` under a process supervisor at every hotel. | Open |
+| 2 | A notification failure never fails the guest's order (`rescue()` in the listener). | The order is already saved when the listener runs. A `500` would make the guest order again, and idempotency keys only arrive in Phase 2. | Queue the listener, so a failure is retried by the worker. This needs a worker (see 1). | Open |
+| 3 | Every status change opens a dialog, including forward steps such as Confirm. | A change cannot be undone, so the dialog is the confirmation. It also holds the optional staff note (§5.5). | Forward steps change in one click, with no confirmation and no note. Only Reject and Cancel open a dialog. | Open |
+| 4 | On the list, status actions sit in a **Status** menu on each row, so confirming takes three clicks (Status → Confirm → Confirm). | A confirmed order has up to five next statuses, which is too many buttons for a row. The order page shows them all as buttons. | Add one button per row for the usual next step (Confirm, Start preparing, Mark ready, Out for delivery, Mark delivered), and keep the menu for the rest. | Open |
+| 5 | The list shows the newest orders first, on every tab. | New orders appear at the top, where staff look after a notification. | Oldest first on the Active and Pending tabs (the order the kitchen works in), newest first on the history tabs. | Open |
+| 6 | **Resume ordering** keeps the pause message, and **Pause ordering** pre-fills it. | Most hotels pause each night with the same message, such as "Kitchen closed until 7 AM". Guests never see it while ordering is on. | Clear the message on resume, so each pause starts empty. | Open |
+| 7 | The Rooms screen learns that a room has orders from the database's refusal, not from a query. Delete stays clickable and explains the refusal afterwards. | The `rooms` module stays unaware of `ordering` (§4.3), and any future table that references rooms is covered too. | `rooms` defines a contract, the way `menu` does for the pause switch (§4.3), and `ordering` implements it. Delete is then disabled in advance, with a tooltip. | Open |
+| 8 | Notification recipients are found by loading all staff accounts and keeping those for which `canProcessOrders()` is true. | `canProcessOrders()` stays the only place that decides who handles orders, and a hotel has a handful of accounts. | A query scope on `User` that shares one role list with `canProcessOrders()`. | Open |
+| 9 | `AdminPanelProvider` registers the Rooms, Menu and Ordering plugins, and each module's provider registers its own plugin as well. The `OrderingPlugin` line in the panel provider was added during M5, next to the existing Rooms and Menu lines. | Registering twice is harmless, because Filament keys plugins by id. | Remove the direct registrations so modules register themselves (the rule in §4.3). Or drop `Panel::configureUsing()` from the modules, keep the list in the panel provider, and change §4.3. | Open |
+| 10 | The pending badge in the navigation does not refresh by itself. | Filament does not poll the sidebar. The bell (15 s) and the Orders list (10 s) already update by themselves. | Refresh the sidebar on every list poll. That costs one extra render every 10 s per open screen. | Open |
+| 11 | The order details page does not refresh by itself. | Staff open it briefly. A status button that has become invalid is refused with "Status not changed". | Poll the details page every 10 s, like the list. | Open |
 
 ---
 
