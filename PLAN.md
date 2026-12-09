@@ -10,7 +10,7 @@
 
 | Date | Change |
 | --- | --- |
-| 2026-12-09 | M5 (staff order workflow) delivered, awaiting review; M6 is next. Recorded the Orders screen and its status dialogs (§9.1–9.2), the new-order notification (§9.3, §11.1), the order policy (§8.2), how the Rooms screen refuses to delete a room that has orders (§4.3), the M5 tests (§16) and the remaining gaps (§17.2). The implementation choices made during M5 are listed for discussion in §18.4. Later the same day: dropped the optional staff note, so only Reject and Cancel take text (the reason the guest sees) and every other status change needs no typing (§5.5–5.6, §9.2, §18.1). |
+| 2026-12-09 | M5 (staff order workflow) delivered, awaiting review; M6 is next. Recorded the Orders screen and its status dialogs (§9.1–9.2), the new-order notification (§9.3, §11.1), the order policy (§8.2), how the Rooms screen refuses to delete a room that has orders (§4.3), the M5 tests (§16) and the remaining gaps (§17.2). The implementation choices made during M5 are listed for discussion in §18.4. Later the same day: dropped the optional staff note, so only Reject and Cancel take text (the reason the guest sees) and every other status change needs no typing (§5.5–5.6, §9.2, §18.1). Last change that day: the order payload gains `status_history`, so the tablet can show an order's status changes as a timeline with their times (§3.3, §5.5, §7.6, §18.1). It is planned for M6 (§16, §17.2). |
 | 2026-12-08 | Milestones M2, M3 and M4 delivered and merged; M5 is next. Recorded how the menu learns the pause state and the real module dependencies (§4.3), the optional staff note on status changes (§5.5–5.6), the test-database protection (§16, §17.3) and the known gaps left for M5–M6 (§17.2). Later the same day: the test guard accepts `*_testing` databases such as `food_menu_testing`, and handling the deletion of a room that has orders moved into M5. |
 | 2026-11-23 | Updated with every decision agreed during implementation planning: database, code modules, money, devices, status workflow, deferred scope. Milestones M0 and M1 delivered. |
 | — | Initial planning baseline. |
@@ -124,7 +124,7 @@ The MVP deliberately avoids advanced ordering options. The guest orders a menu i
 - Cart: add items, change quantities, remove items, optional item-level and order-level notes.
 - Submit the order. Disable the Submit button while the request is in flight, and never retry `POST /orders` automatically (§6.3).
 - Show the confirmation with the order number, the server-calculated total and the status.
-- Poll the active order's status every 10–15 seconds, and list the room's recent orders.
+- Poll the active order's status every 10–15 seconds and show its status changes as a timeline with their times. List the room's recent orders.
 - Show the pause message when the menu reports `ordering.enabled = false`.
 
 #### Laravel API
@@ -132,7 +132,7 @@ The MVP deliberately avoids advanced ordering options. The guest orders a menu i
 - Device pairing with one-time codes, Sanctum token authentication and device-to-room association.
 - A single menu endpoint that lists every item once and keeps each category's own item order.
 - Order creation with validation, availability checks, server-side pricing, atomic persistence and snapshots.
-- Order retrieval scoped to the tablet's room and the last 24 hours.
+- Order retrieval scoped to the tablet's room and the last 24 hours, including each order's status timeline (`status_history`, §7.6).
 - Consistent JSON success and error formats, rate limiting, and no leakage of internal details.
 
 #### Filament administration panel
@@ -470,6 +470,8 @@ Indexes: (`room_id`, `created_at`) for tablet history and (`status`, `created_at
 
 This audit trail supports operational reporting and investigating issues. Order status stays separate from the future payment status (§5.9).
 
+The tablet sees a reduced copy of this table: `status_history` in the order payload (§7.6) gives each status and the time it was set. It never shows who made a change. The guest reads the reason in `orders.status_reason`, so the `note` column is not exposed either.
+
 ### 5.6 Order lifecycle
 
 Statuses (`Modules\Ordering\Enums\OrderStatus`):
@@ -721,7 +723,7 @@ The response is `201 Created` with the order payload (§7.6).
 
 ### 7.6 Order payload
 
-Returned by `POST /orders`, `GET /orders/{id}`, and inside the paginated `GET /orders`, which uses Laravel's `data`/`links`/`meta` format.
+Returned by `POST /orders` and `GET /orders/{id}`, and inside the paginated `GET /orders`, which uses Laravel's `data`/`links`/`meta` format. In that list, each order leaves out `status_history`.
 
 ```json
 {
@@ -748,13 +750,19 @@ Returned by `POST /orders`, `GET /orders/{id}`, and inside the paginated `GET /o
     "delivery_fee": { "amount": 0, "currency": "EGP", "formatted": "EGP 0.00" },
     "total": { "amount": 25100, "currency": "EGP", "formatted": "EGP 251.00" },
     "placed_at": "2026-11-23T10:20:00+00:00",
-    "updated_at": "2026-11-23T10:20:00+00:00"
+    "updated_at": "2026-11-23T10:20:00+00:00",
+    "status_history": [
+      { "status": "pending", "changed_at": "2026-11-23T10:20:00+00:00" }
+    ]
   }
 }
 ```
 
 - `id` is the `public_id`. `number` is the human-readable order number, shown as `#1042`.
 - Timestamps are ISO-8601 in UTC. The tablet converts them to local time.
+- `status_history` (planned for M6) lists every status the order has had, oldest first. Each entry has the `status` and `changed_at`, the time it was set. The first entry is `pending` at `placed_at`, and the last one is the current `status`. Statuses that staff skipped do not appear: an order confirmed and then delivered directly has three entries, `pending`, `confirmed` and `delivered`.
+- Only `status` and `changed_at` are exposed. The staff member who made a change and the history's `note` column are not. The guest-facing reason is `status_reason`.
+- The `GET /orders` list leaves `status_history` out to stay light. The tablet loads one order to show its timeline. `OrderResource` includes the field only when the `statusHistories` relation is loaded (`whenLoaded`), and the `store` and `show` actions load it. The relation already returns the entries oldest first.
 
 ### 7.7 Errors
 
@@ -969,7 +977,7 @@ The roadmap is incremental. Features are added when real hotel requirements supp
 - Server-side pricing, atomic orders and snapshots.
 - Order status workflow with reasons, history and staff notifications.
 - Pause/Resume ordering.
-- Tablet order status display and 24-hour order history.
+- Tablet order status display with a timeline of status changes, and 24-hour order history.
 - Basic security, validation and rate limiting.
 
 ### Phase 2: Operational improvements
@@ -1115,6 +1123,7 @@ This central service is not the hotel's food-ordering backend and is not require
 | Menu (M3) | Payload shape. No duplicate items. Pivot order. Inactive categories and archived items are excluded. The sold-out flag. The price input stores minor units. Role restrictions. |
 | Ordering (M4) | Room and prices come from the server even when the client sends them. Snapshots are stored. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping. Another room's order returns 404. Snapshots stay unchanged after a price change. Allowed and refused transitions, required reasons and history rows. A stale copy of an order cannot bypass the transition check. The menu reports the pause switch. |
 | Ordering (M5) | Placing an order notifies administrators and order operators but not menu managers, with the order number, room, item count, total and a link. A failed notification still places the order and is reported. The order policy and `pause-ordering` matrix for every role, and no role can create, edit or delete orders. The Orders screen returns 403 to menu managers, opens on the Active tab, and each tab lists exactly its statuses. The navigation badge counts pending orders. Confirming from the list records the staff member. The order page offers only the allowed next statuses, rejects with a reason the guest sees, and refuses a missing reason or one over 255 characters. The order page shows the room, items, totals and full history. Pause stores a trimmed message, the screen says ordering is paused and offers Resume, Resume keeps the message, and Pause pre-fills it. The Rooms screen keeps a room that has orders and says to deactivate it, and still deletes a room without orders. |
+| Ordering (M6, planned) | `status_history` in the order payload: oldest first, starting with `pending` at `placed_at`, one entry per change, skipped statuses absent, and the last entry equal to `status`. Only `status` and `changed_at` are exposed, never the staff member or the note. The field is present on `POST /orders` and `GET /orders/{id}` and absent from the `GET /orders` list. |
 | Unit | The `OrderStatus` transition matrix. `Money`. |
 
 ### Android tests and manual checks
@@ -1123,7 +1132,7 @@ This central service is not the hotel's food-ordering backend and is not require
 - Menu loading, error states, empty menu and sold-out items.
 - Cart quantity updates and notes.
 - Submission under unstable network conditions: Submit disabled while in flight, no automatic retry.
-- Order confirmation and order status refresh.
+- Order confirmation, order status refresh and the status timeline (each change appears with its time, skipped statuses never show).
 - Paused ordering message.
 - Behavior after the device token is revoked (back to pairing).
 
@@ -1156,7 +1165,7 @@ This central service is not the hotel's food-ordering backend and is not require
 | M3 | Menu module | Categories, items and pivot ordering. Category and item screens. `/menu` API. | Done (merged) |
 | M4 | Ordering core | Ordering settings, orders, items and history. `OrderStatus`, `PlaceOrder`, `ChangeOrderStatus`, `OrderPlaced`. `/orders` API. | Done (merged) |
 | M5 | Staff order workflow | Orders screen, status actions, Pause/Resume ordering, new-order notifications. Rooms screen: deleting a room that has orders says "deactivate it instead". | Done (in review) |
-| M6 | Wrap-up | Demo seed data, full test run including PostgreSQL (with its own PHPUnit configuration, §17.3), documentation updates. | Next |
+| M6 | Wrap-up | `status_history` in the order payload (§7.6). Demo seed data, full test run including PostgreSQL (with its own PHPUnit configuration, §17.3), documentation updates. | Next |
 
 Known gaps and notes for the next milestones:
 
@@ -1240,6 +1249,7 @@ Editors that load `.env` into their terminals, such as VS Code with `python.term
 | Status workflow | §5.6: forward skips after confirmation, cancel from any non-terminal status, reject only while pending, reasons required. Other changes carry no text, so staff can process orders quickly (optional staff note dropped 2026-12-09). |
 | Order identifiers | `public_id` (ULID) in the API. Order number `#<id>` for people. |
 | Tablet order history | The room's orders from the last 24 hours. |
+| Tablet order tracking | A timeline of the order's status changes with their times, from `status_history` in the order payload (§7.6). Only the status and the time are exposed (agreed 2026-12-09). |
 | Menu API | A single `GET /menu`, where every item appears once and categories carry ordered `item_ids`. |
 | Kitchens/outlets | One kitchen in the MVP. |
 | Variants/modifiers | Phase 3. |
