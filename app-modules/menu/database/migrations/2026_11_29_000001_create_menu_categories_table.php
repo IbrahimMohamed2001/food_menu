@@ -1,4 +1,6 @@
-<?php // 000001 — database/migrations
+<?php
+
+// 000001 — database/migrations
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;

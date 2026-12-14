@@ -35,8 +35,8 @@ class MenuItemForm
                     ->maxValue((float) Money::toDecimal(self::MAX_MINOR_UNITS))
                     ->step(1 / Money::factor())
                     ->prefix(Money::currency())
-                    ->formatStateUsing(fn(mixed $state): ?string => $state === null ? null : Money::toDecimal((int) $state))
-                    ->dehydrateStateUsing(fn(mixed $state): int => Money::toMinor($state)),
+                    ->formatStateUsing(fn (mixed $state): ?string => $state === null ? null : Money::toDecimal((int) $state))
+                    ->dehydrateStateUsing(fn (mixed $state): int => Money::toMinor($state)),
                 TextInput::make('preparation_minutes')
                     ->label('Preparation time (minutes)')
                     ->numeric()
