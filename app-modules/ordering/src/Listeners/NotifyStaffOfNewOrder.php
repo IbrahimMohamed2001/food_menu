@@ -7,6 +7,7 @@ use App\Support\Money;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification as NotificationSender;
 use Illuminate\Support\Str;
 use Modules\Ordering\Events\OrderPlaced;
@@ -25,7 +26,10 @@ class NotifyStaffOfNewOrder
     {
         // The order is already saved. Reporting a failure here, instead of throwing it,
         // keeps the tablet from showing an error and the guest from ordering twice.
-        rescue(fn () => $this->notifyStaff($event->order));
+        // The transaction is a savepoint when one is already open: PostgreSQL refuses every
+        // later query in a transaction after a failed statement, so a failure is rolled back
+        // to the savepoint and any enclosing transaction stays usable.
+        rescue(fn () => DB::transaction(fn () => $this->notifyStaff($event->order)));
     }
 
     private function notifyStaff(Order $order): void
