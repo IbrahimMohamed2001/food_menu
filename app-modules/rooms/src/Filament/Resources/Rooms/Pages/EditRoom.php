@@ -7,6 +7,7 @@ use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Modules\Rooms\Filament\Resources\Rooms\Actions\GeneratePairingCodeAction;
+use Modules\Rooms\Filament\Resources\Rooms\Actions\ShowPairingCodeAction;
 use Modules\Rooms\Filament\Resources\Rooms\Actions\UnpairTabletAction;
 use Modules\Rooms\Filament\Resources\Rooms\RoomResource;
 use Modules\Rooms\Models\Room;
@@ -26,6 +27,14 @@ class EditRoom extends EditRecord
                 ->failureNotificationTitle(fn (Room $record): string => "Room {$record->room_number} can't be deleted")
                 ->failureNotificationBody('It has order history, which must be kept. Deactivate the room instead, so it can no longer place orders.'),
         ];
+    }
+
+    /**
+     * The pairing-code dialog. It has no button: Pair tablet opens it once the code exists.
+     */
+    public function showPairingCodeAction(): ShowPairingCodeAction
+    {
+        return ShowPairingCodeAction::make();
     }
 
     /**
