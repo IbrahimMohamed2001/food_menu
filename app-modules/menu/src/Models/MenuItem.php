@@ -46,7 +46,7 @@ class MenuItem extends Model
     #[Scope]
     protected function inActiveCategory(Builder $query): void
     {
-        $query->whereHas('categories', fn(Builder $categories) => $categories->where('is_active', true));
+        $query->whereHas('categories', fn (Builder $categories) => $categories->where('is_active', true));
     }
 
     /**

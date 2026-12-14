@@ -3,6 +3,7 @@
 namespace Modules\Menu\Http\Resources;
 
 use App\Support\Money;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Storage;
@@ -13,7 +14,6 @@ use Modules\Menu\Models\MenuItem;
  */
 class MenuItemResource extends JsonResource
 {
-
     /**
      * Transform the resource into an array.
      *
@@ -21,8 +21,9 @@ class MenuItemResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        /** @var \Illuminate\Filesystem\FilesystemAdapter $publicDisk */
+        /** @var FilesystemAdapter $publicDisk */
         $publicDisk = Storage::disk('public');
+
         return [
             'id' => $this->id,
             'name' => $this->name,

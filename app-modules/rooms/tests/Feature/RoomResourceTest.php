@@ -2,7 +2,9 @@
 
 use App\Models\User;
 use Livewire\Livewire;
+use Modules\Rooms\Actions\PairDevice;
 use Modules\Rooms\Filament\Resources\Rooms\Actions\GeneratePairingCodeAction;
+use Modules\Rooms\Filament\Resources\Rooms\Actions\ShowPairingCodeAction;
 use Modules\Rooms\Filament\Resources\Rooms\Actions\UnpairTabletAction;
 use Modules\Rooms\Filament\Resources\Rooms\Pages\CreateRoom;
 use Modules\Rooms\Filament\Resources\Rooms\Pages\EditRoom;
@@ -61,18 +63,18 @@ it('rejects duplicate room number', function () {
         ->assertHasFormErrors(['room_number' => 'unique']);
 });
 
-it('generates pairing code via header action on EditRoom page', function () {
-    $admin = User::factory()->admin()->create();
-    $this->actingAs($admin);
+it('opens a dialog showing a code that pairs a tablet to the room', function () {
+    $this->actingAs(User::factory()->admin()->create());
     $room = Room::factory()->create(['room_number' => '105']);
 
-    Livewire::test(EditRoom::class, ['record' => $room->getRouteKey()])
-        ->callAction(GeneratePairingCodeAction::class)
-        ->assertHasNoErrors()
-        ->assertNotified();
+    $page = Livewire::test(EditRoom::class, ['record' => $room->getRouteKey()])
+        ->callAction(GeneratePairingCodeAction::class);
 
-    expect($room->pairingCodes()->count())->toBe(1)
-        ->and($room->pairingCodes()->first()->isValid())->toBeTrue();
+    $code = $page->get('mountedActions.0.arguments.code');
+    $page->assertHasNoErrors()
+        ->assertActionMounted(ShowPairingCodeAction::getDefaultName())
+        ->assertMountedActionModalSee(['Pair a tablet with room 105', $code]);
+    expect((new PairDevice)->execute($code, 'Room 105 tablet', null)->room_id)->toBe($room->id);
 });
 
 it('does not allow deleting a room with an active paired device', function () {

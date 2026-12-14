@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "aaa16cc45cb147c0e6b7265a6e0e6eac",
+    "content-hash": "a546f275eac95b4e560aad60751f64f9",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -13662,7 +13662,7 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.3"
+        "php": "^8.4"
     },
     "platform-dev": {},
     "plugin-api-version": "2.6.0"

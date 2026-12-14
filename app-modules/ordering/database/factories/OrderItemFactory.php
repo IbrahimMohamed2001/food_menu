@@ -21,7 +21,7 @@ class OrderItemFactory extends Factory
             'name_snapshot' => fake()->words(3, true),
             'unit_price_snapshot' => fake()->numberBetween(1000, 50000),
             'quantity' => fake()->numberBetween(1, 5),
-            'line_total' => fn(array $attributes): int => $attributes['unit_price_snapshot'] * $attributes['quantity'],
+            'line_total' => fn (array $attributes): int => $attributes['unit_price_snapshot'] * $attributes['quantity'],
             'notes' => null,
         ];
     }

@@ -28,7 +28,7 @@ class MenuItemsTable
                 TextColumn::make('categories.name')
                     ->badge(),
                 TextColumn::make('price')
-                    ->formatStateUsing(fn(int $state): string => Money::format($state))
+                    ->formatStateUsing(fn (int $state): string => Money::format($state))
                     ->sortable(),
                 ToggleColumn::make('is_available')
                     ->label('Available'),

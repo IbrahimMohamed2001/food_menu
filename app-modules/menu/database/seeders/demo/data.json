@@ -1,0 +1,298 @@
+{
+  "currency": "EGP",
+  "categories": [
+    {
+      "id": 1,
+      "name": "Mains",
+      "items": [
+        {
+          "id": 101,
+          "name": "Club Sandwich",
+          "price": 145.00,
+          "preparation_minutes": 15,
+          "description": "Toasted triple-decker with chicken, bacon, egg and fries.",
+          "available": true
+        },
+        {
+          "id": 102,
+          "name": "Margherita Pizza",
+          "price": 160.00,
+          "preparation_minutes": 20,
+          "description": "Tomato, mozzarella and fresh basil on a thin crust.",
+          "available": true
+        },
+        {
+          "id": 103,
+          "name": "Grilled Salmon",
+          "price": 240.00,
+          "preparation_minutes": 25,
+          "description": "Lemon butter sauce, seasonal vegetables and rice.",
+          "available": true
+        },
+        {
+          "id": 104,
+          "name": "Chicken Burger",
+          "price": 155.00,
+          "preparation_minutes": 15,
+          "description": "Crispy chicken, lettuce, pickles and house sauce.",
+          "available": true
+        },
+        {
+          "id": 105,
+          "name": "Beef Lasagna",
+          "price": 180.00,
+          "preparation_minutes": 25,
+          "description": null,
+          "available": true
+        },
+        {
+          "id": 106,
+          "name": "Veggie Wrap",
+          "price": 125.00,
+          "preparation_minutes": 10,
+          "description": "Grilled vegetables, hummus and feta in a warm wrap.",
+          "available": true
+        },
+        {
+          "id": 107,
+          "name": "Spaghetti Bolognese",
+          "price": 170.00,
+          "preparation_minutes": 20,
+          "description": "Slow-cooked beef ragù with parmesan.",
+          "available": true
+        },
+        {
+          "id": 108,
+          "name": "Fish & Chips",
+          "price": 195.00,
+          "preparation_minutes": 25,
+          "description": "Beer-battered cod, chips and tartare sauce.",
+          "available": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Breakfast",
+      "items": [
+        {
+          "id": 201,
+          "name": "Full Breakfast",
+          "price": 165.00,
+          "preparation_minutes": 15,
+          "description": "Eggs your way, sausage, beans, mushrooms and toast.",
+          "available": true
+        },
+        {
+          "id": 202,
+          "name": "Pancakes",
+          "price": 95.00,
+          "preparation_minutes": 10,
+          "description": "Stack of three with maple syrup and berries.",
+          "available": true
+        },
+        {
+          "id": 203,
+          "name": "Foul Medames",
+          "price": 60.00,
+          "preparation_minutes": 10,
+          "description": "Slow-cooked fava beans with olive oil and baladi bread.",
+          "available": true
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Pizza",
+      "items": [
+        {
+          "id": 102,
+          "name": "Margherita Pizza",
+          "price": 160.00,
+          "preparation_minutes": 20,
+          "description": "Tomato, mozzarella and fresh basil on a thin crust.",
+          "available": true
+        },
+        {
+          "id": 901,
+          "name": "Pepperoni Pizza",
+          "price": 185.00,
+          "preparation_minutes": 20,
+          "description": "Spicy beef pepperoni and mozzarella.",
+          "available": true
+        },
+        {
+          "id": 902,
+          "name": "Four Cheese Pizza",
+          "price": 190.00,
+          "preparation_minutes": 20,
+          "description": "Mozzarella, cheddar, parmesan and blue cheese.",
+          "available": true
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Baked goods",
+      "items": [
+        {
+          "id": 1001,
+          "name": "Butter Croissant",
+          "price": 45.00,
+          "preparation_minutes": 5,
+          "description": "Baked fresh every morning.",
+          "available": true
+        },
+        {
+          "id": 1002,
+          "name": "Feteer Meshaltet",
+          "price": 110.00,
+          "preparation_minutes": 20,
+          "description": "Flaky layered pastry with honey and cream.",
+          "available": false
+        },
+        {
+          "id": 802,
+          "name": "Garlic Bread",
+          "price": 40.00,
+          "preparation_minutes": 10,
+          "description": null,
+          "available": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Salads",
+      "items": [
+        {
+          "id": 301,
+          "name": "Caesar Salad",
+          "price": 110.00,
+          "preparation_minutes": 10,
+          "description": "Romaine, parmesan, croutons and Caesar dressing.",
+          "available": true
+        },
+        {
+          "id": 302,
+          "name": "Greek Salad",
+          "price": 95.00,
+          "preparation_minutes": null,
+          "description": "Tomato, cucumber, olives and feta.",
+          "available": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Desserts",
+      "items": [
+        {
+          "id": 401,
+          "name": "Om Ali",
+          "price": 85.00,
+          "preparation_minutes": 15,
+          "description": "Baked pastry pudding with nuts and raisins.",
+          "available": true
+        },
+        {
+          "id": 402,
+          "name": "Chocolate Fondant",
+          "price": 90.00,
+          "preparation_minutes": 15,
+          "description": "Warm centre, served with vanilla ice cream.",
+          "available": false
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Drinks",
+      "items": [
+        {
+          "id": 501,
+          "name": "Fresh Orange Juice",
+          "price": 45.00,
+          "preparation_minutes": 5,
+          "description": null,
+          "available": true
+        },
+        {
+          "id": 502,
+          "name": "Espresso",
+          "price": 35.00,
+          "preparation_minutes": 5,
+          "description": null,
+          "available": true
+        },
+        {
+          "id": 503,
+          "name": "Mint Lemonade",
+          "price": 50.00,
+          "preparation_minutes": 5,
+          "description": "Fresh lemon, mint and crushed ice.",
+          "available": true
+        },
+        {
+          "id": 504,
+          "name": "Still Water",
+          "price": 20.00,
+          "preparation_minutes": null,
+          "description": null,
+          "available": true
+        },
+        {
+          "id": 505,
+          "name": "Mango Juice",
+          "price": 55.00,
+          "preparation_minutes": 5,
+          "description": "Seasonal, made with fresh Egyptian mangoes.",
+          "available": true,
+          "archived": true
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Kids",
+      "active": false,
+      "items": []
+    },
+    {
+      "id": 7,
+      "name": "Soups",
+      "items": [
+        {
+          "id": 701,
+          "name": "Lentil Soup",
+          "price": 65.00,
+          "preparation_minutes": 10,
+          "description": "With crispy bread and lemon.",
+          "available": true
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Sides",
+      "items": [
+        {
+          "id": 801,
+          "name": "French Fries",
+          "price": 45.00,
+          "preparation_minutes": 10,
+          "description": null,
+          "available": true
+        },
+        {
+          "id": 802,
+          "name": "Garlic Bread",
+          "price": 40.00,
+          "preparation_minutes": 10,
+          "description": null,
+          "available": true
+        }
+      ]
+    }
+  ]
+}
