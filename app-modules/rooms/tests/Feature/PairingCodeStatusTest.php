@@ -9,6 +9,15 @@ use Modules\Rooms\Models\Device;
 use Modules\Rooms\Models\DevicePairingCode;
 use Modules\Rooms\Models\Room;
 
+it('hands the exact code to the Copy button as a JavaScript string', function () {
+    $room = Room::factory()->create();
+    $pairingCode = DevicePairingCode::factory()->for($room)->create();
+
+    Livewire::test(PairingCodeStatus::class, ['room' => $room, 'pairingCodeId' => $pairingCode->id, 'code' => 'K7Q2-XM4P'])
+        ->assertSeeHtml("code: 'K7Q2-XM4P'")
+        ->assertSee('Copy code');
+});
+
 it('shows the code with its expiry time in the display time zone, and keeps checking for the tablet', function () {
     $this->travelTo('2026-12-14 10:00:00');
     config(['app.display_timezone' => 'Africa/Cairo']);
