@@ -18,6 +18,7 @@ Domain code lives in three InterNACHI/Modular modules under `app-modules/` (`roo
 - All tests: `composer test` (clears config first) or `php artisan test --compact`
 - Single test: `php artisan test --compact app-modules/ordering/tests/Feature/OrderApiTest.php` or `php artisan test --compact --filter=testName`
 - Tests on PostgreSQL: `composer test:pgsql` (uses `phpunit.pgsql.xml` and the `food_menu_testing` database)
+- CI: `.github/workflows/ci.yml` runs `vendor/bin/pint --test`, `composer test` and `composer test:pgsql` (PostgreSQL 18 service) on every pull request and push to `main`, so the whole codebase must stay Pint-clean.
 - Format PHP: `vendor/bin/pint --dirty --format agent`
 
 ## Stack Notes

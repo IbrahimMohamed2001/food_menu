@@ -1107,7 +1107,9 @@ This central service is not the hotel's food-ordering backend and is not require
 
 ## 16. Testing Strategy
 
-**Tooling:** Pest 5 feature tests. Core tests live in `tests/`, and each module has its own `tests/` directory. They run against in-memory SQLite with `RefreshDatabase`. Filament screens are tested with `Livewire::test()`. Before a release, the whole suite is also run against PostgreSQL (§17.3).
+**Tooling:** Pest 5 feature tests. Core tests live in `tests/`, and each module has its own `tests/` directory. They run against in-memory SQLite with `RefreshDatabase`. Filament screens are tested with `Livewire::test()`. The same suite also runs against PostgreSQL (§17.3).
+
+**Continuous integration (added 2026-12-14):** GitHub Actions (`.github/workflows/ci.yml`) checks every pull request and every push to `main` with three parallel jobs: Pint's style check (`vendor/bin/pint --test`), the suite on SQLite (`composer test`), and the suite on a PostgreSQL 18 service (`composer test:pgsql`). Each job installs the locked dependencies on PHP 8.5 in a fresh checkout and builds its `.env` from `.env.example`. Frontend assets are not built, because no test needs them.
 
 **Test-database protection (added 2026-12-08):** `RefreshDatabase` runs `migrate:fresh`, so a test run that reaches a real database wipes it. This happened once: an editor terminal exported `.env`, and those variables beat `phpunit.xml`. Two safeguards now prevent it:
 
@@ -1174,6 +1176,7 @@ Known gaps and notes:
 - **The Orders screen has not been checked in a browser yet.** Every screen is covered by Livewire tests, and the demo data (§17.3) gives every tab of the Orders screen rows to try.
 - **PostgreSQL test run (M6, 2026-12-14):** all 241 tests pass on PostgreSQL 18 and on in-memory SQLite. That includes the 10 Filament-screen and console tests that failed in a trial run on 2026-12-08 under `php artisan config:cache`, and the Rooms screen's delete refusal (SQLSTATE `23503` on PostgreSQL).
 - **PostgreSQL aborts a transaction after any failed statement.** The first PostgreSQL run found that the two places that catch a database error and carry on, the room delete refusal and the new-order notification, broke any enclosing transaction. Production was not affected, because neither runs inside a transaction there: Filament actions use no transaction unless the panel enables `databaseTransactions()`, and `OrderPlaced` is dispatched after commit. Both now run the failing statement in their own `DB::transaction()`, which is a savepoint when a transaction is open. New code that catches a database error must do the same.
+- **`composer.json` allows PHP 8.3, but the locked dependencies need 8.4.1.** The Symfony 8 packages in `composer.lock` require PHP 8.4.1 or newer, so `composer install` fails on 8.3. CI tests PHP 8.5 only. Raising the constraint to `^8.4` would make Composer report this up front, and it needs approval because it changes the dependency constraints.
 - **Two staff members changing the same order at the same moment.** The row lock in `ChangeOrderStatus` refuses the second change, and the Orders screen turns that into "Status not changed". No test covers that screen message: Filament re-checks the order's status before running an action, so a test cannot reach the race. The lock itself is covered by the stale-copy test.
 
 InterNACHI/Modular 3.0.2 is installed for M2 onwards (`config/app-modules.php`, namespace `Modules`, directory `app-modules`).
@@ -1221,7 +1224,7 @@ php artisan test --compact      # test suite on in-memory SQLite
 
 Each module seeds its own data (`DemoRoomSeeder`, `DemoMenuSeeder`, `DemoOrderSeeder`), and `DemoStaffSeeder` lives in core.
 
-Before a release, run the suite against PostgreSQL in its own database. `phpunit.xml` forces in-memory SQLite (§16), so shell variables such as `DB_CONNECTION=pgsql` cannot switch the suite to PostgreSQL. `phpunit.pgsql.xml` is an exact copy of it, except that `DB_CONNECTION` is `pgsql` and `DB_DATABASE` is `food_menu_testing`. The host, user and password come from `.env`. Keep the two files in step.
+CI runs the suite against PostgreSQL on every pull request (§16). To run it locally, use its own database. `phpunit.xml` forces in-memory SQLite (§16), so shell variables such as `DB_CONNECTION=pgsql` cannot switch the suite to PostgreSQL. `phpunit.pgsql.xml` is an exact copy of it, except that `DB_CONNECTION` is `pgsql` and `DB_DATABASE` is `food_menu_testing`. The host, user and password come from `.env`. Keep the two files in step.
 
 ```bash
 docker exec food-menu-postgres createdb -U food_menu food_menu_testing   # once

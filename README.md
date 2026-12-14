@@ -6,7 +6,7 @@ The full product and technical plan, including the API contract, is in [PLAN.md]
 
 ## Stack
 
-- Laravel 13 with PHP 8.3 or newer (developed on 8.5)
+- Laravel 13 with PHP 8.4 or newer (developed and tested in CI on 8.5)
 - Filament 5 admin panel at `/admin`
 - Laravel Sanctum tokens for the tablets
 - PostgreSQL 18 for development and production. The test suite uses in-memory SQLite and can also run on PostgreSQL.
@@ -114,6 +114,20 @@ docker exec food-menu-postgres createdb -U food_menu food_menu_testing
 The suite never touches the development database. `phpunit.xml` and `phpunit.pgsql.xml` force their own database settings, and `tests/TestCase.php` refuses any database that isn't in-memory SQLite or named `*_testing`. If you change one PHPUnit file, change the other the same way. The only differences between them are `DB_CONNECTION` and `DB_DATABASE`.
 
 Format PHP code with `vendor/bin/pint --dirty`.
+
+## Continuous integration
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) checks every pull request and every push to `main`. It runs three jobs at the same time:
+
+| Job | What it runs | Fails when |
+| --- | --- | --- |
+| Code style | `vendor/bin/pint --test` | a PHP file isn't formatted the way Pint formats it |
+| Tests (SQLite) | `composer test` | any test fails on in-memory SQLite |
+| Tests (PostgreSQL) | `composer test:pgsql` against a PostgreSQL 18 service | any test fails on PostgreSQL |
+
+Each job starts from a fresh checkout. It installs the locked Composer dependencies with PHP 8.5, copies `.env.example` to `.env` and generates an app key. The jobs use no secrets. The PostgreSQL job's password only exists inside that job.
+
+To avoid a red build, run `vendor/bin/pint --dirty` and `composer test` before pushing. Run `composer test:pgsql` too when a change touches queries, migrations or transactions.
 
 ## Project layout
 
