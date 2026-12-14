@@ -13,14 +13,51 @@
                 Valid until {{ $pairingCode->expires_at->timezone($displayTimezone)->format('H:i') }}
             </p>
 
-            <x-filament::button
-                color="gray"
-                size="sm"
-                icon="heroicon-m-clipboard-document"
-                x-on:click="window.navigator.clipboard.writeText(@js($code)); $tooltip(@js('Code copied'), { theme: $store.theme })"
+            {{--
+                Blade directives such as @js are not compiled inside a component tag's attributes,
+                so the copy logic lives on this plain element and the button only calls it.
+            --}}
+            <div
+                x-data="{
+                    code: @js($code),
+                    copyResult: null,
+                    resetTimeout: null,
+                    async copy() {
+                        this.copyResult = (await this.writeToClipboard()) ? 'copied' : 'failed'
+                        clearTimeout(this.resetTimeout)
+                        this.resetTimeout = setTimeout(() => this.copyResult = null, 3000)
+                    },
+                    async writeToClipboard() {
+                        if (window.isSecureContext && window.navigator.clipboard) {
+                            try {
+                                await window.navigator.clipboard.writeText(this.code)
+
+                                return true
+                            } catch (error) {}
+                        }
+
+                        /* Over plain http, for example a panel reached by its network address, browsers
+                           offer no Clipboard API, so copy from a selected field inside the dialog instead. */
+                        let field = document.createElement('textarea')
+                        field.value = this.code
+                        field.setAttribute('readonly', '')
+                        field.style.position = 'absolute'
+                        field.style.opacity = '0'
+                        this.$root.appendChild(field)
+                        field.select()
+
+                        let isCopied = document.execCommand('copy')
+                        field.remove()
+
+                        return isCopied
+                    },
+                }"
+                aria-live="polite"
             >
-                Copy code
-            </x-filament::button>
+                <x-filament::button color="gray" size="sm" icon="heroicon-m-clipboard-document" x-on:click="copy()">
+                    <span x-text="{ copied: 'Copied', failed: 'Could not copy' }[copyResult] ?? 'Copy code'">Copy code</span>
+                </x-filament::button>
+            </div>
         </div>
 
         <ol style="display: grid; gap: 0.25rem; padding-inline-start: 1.25rem; list-style: decimal; font-size: 0.875rem;">
