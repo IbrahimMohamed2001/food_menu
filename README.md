@@ -80,7 +80,7 @@ The seeder refuses to run when `APP_ENV=production`, even with `--force`. A hote
 
 ### Trying the API without the tablet app
 
-1. Sign in as `admin@example.com`, open a room under **Rooms** and choose **Pair tablet**. The panel shows a one-time code such as `K7Q2-XM4P`, valid for 15 minutes.
+1. Sign in as `admin@example.com`, open a room under **Rooms** and choose **Pair tablet**. A dialog shows a one-time code such as `K7Q2-XM4P`, valid for 15 minutes. Keep it open: it switches to "Tablet paired" when the next step uses the code.
 2. Exchange the code for a device token:
 
    ```bash
