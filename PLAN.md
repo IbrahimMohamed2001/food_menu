@@ -1176,7 +1176,6 @@ Known gaps and notes:
 - **The Orders screen has not been checked in a browser yet.** Every screen is covered by Livewire tests, and the demo data (§17.3) gives every tab of the Orders screen rows to try.
 - **PostgreSQL test run (M6, 2026-12-14):** all 241 tests pass on PostgreSQL 18 and on in-memory SQLite. That includes the 10 Filament-screen and console tests that failed in a trial run on 2026-12-08 under `php artisan config:cache`, and the Rooms screen's delete refusal (SQLSTATE `23503` on PostgreSQL).
 - **PostgreSQL aborts a transaction after any failed statement.** The first PostgreSQL run found that the two places that catch a database error and carry on, the room delete refusal and the new-order notification, broke any enclosing transaction. Production was not affected, because neither runs inside a transaction there: Filament actions use no transaction unless the panel enables `databaseTransactions()`, and `OrderPlaced` is dispatched after commit. Both now run the failing statement in their own `DB::transaction()`, which is a savepoint when a transaction is open. New code that catches a database error must do the same.
-- **`composer.json` allows PHP 8.3, but the locked dependencies need 8.4.1.** The Symfony 8 packages in `composer.lock` require PHP 8.4.1 or newer, so `composer install` fails on 8.3. CI tests PHP 8.5 only. Raising the constraint to `^8.4` would make Composer report this up front, and it needs approval because it changes the dependency constraints.
 - **Two staff members changing the same order at the same moment.** The row lock in `ChangeOrderStatus` refuses the second change, and the Orders screen turns that into "Status not changed". No test covers that screen message: Filament re-checks the order's status before running an action, so a test cannot reach the race. The lock itself is covered by the stale-copy test.
 
 InterNACHI/Modular 3.0.2 is installed for M2 onwards (`config/app-modules.php`, namespace `Modules`, directory `app-modules`).
@@ -1244,6 +1243,7 @@ Editors that load `.env` into their terminals, such as VS Code with `python.term
 | Topic | Decision |
 | --- | --- |
 | Backend framework | Laravel 13 |
+| PHP | 8.4 or newer (`composer.json` `^8.4`, since the locked Symfony 8 packages need 8.4.1). Developed and tested in CI on 8.5 (agreed 2026-12-14). |
 | Admin panel | Filament 5 |
 | Android app | Kotlin |
 | Database | PostgreSQL 18 for development (Docker) and production. In-memory SQLite for the test suite. |
