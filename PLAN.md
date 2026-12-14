@@ -1124,6 +1124,7 @@ This central service is not the hotel's food-ordering backend and is not require
 | Ordering (M4) | Room and prices come from the server even when the client sends them. Snapshots are stored. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping. Another room's order returns 404. Snapshots stay unchanged after a price change. Allowed and refused transitions, required reasons and history rows. A stale copy of an order cannot bypass the transition check. The menu reports the pause switch. |
 | Ordering (M5) | Placing an order notifies administrators and order operators but not menu managers, with the order number, room, item count, total and a link. A failed notification still places the order and is reported. The order policy and `pause-ordering` matrix for every role, and no role can create, edit or delete orders. The Orders screen returns 403 to menu managers, opens on the Active tab, and each tab lists exactly its statuses. The navigation badge counts pending orders. Confirming from the list records the staff member. The order page offers only the allowed next statuses, rejects with a reason the guest sees, and refuses a missing reason or one over 255 characters. The order page shows the room, items, totals and full history. Pause stores a trimmed message, the screen says ordering is paused and offers Resume, Resume keeps the message, and Pause pre-fills it. The Rooms screen keeps a room that has orders and says to deactivate it, and still deletes a room without orders. |
 | Ordering (M6) | `status_history` in the order payload: oldest first, starting with `pending` at `placed_at`, one entry per change, skipped statuses absent, and the last entry equal to `status`. Only `status` and `changed_at` are exposed, never the staff member or the note. The field is present on `POST /orders` and `GET /orders/{id}` and absent from the `GET /orders` list. |
+| Demo data (M6) | Seeding creates one staff account per role with the documented password, no tablets, and orders in every status. It refuses to run in production even with `--force`, before writing anything. The menu keeps the file's category and item order, creates an item listed in two categories once, stores prices in minor units, copies photos to the public disk (none for an item without a photo), and marks the inactive category, sold-out items and archived item. It warns when the installation's currency differs from the file's. Orders and their status changes are dated relative to now, changes are made by the order operator, the clock is restored afterwards, only pending orders notify staff, and a missing demo menu stops seeding with a message naming the seeder to run. |
 | Unit | The `OrderStatus` transition matrix. `Money`. |
 
 ### Android tests and manual checks
@@ -1164,17 +1165,16 @@ This central service is not the hotel's food-ordering backend and is not require
 | M2 | Rooms module | Rooms, devices and pairing codes. Pair, revoke and issue-code actions. Device middleware. `/devices` API. Rooms screen with Pair and Unpair. | Done (merged) |
 | M3 | Menu module | Categories, items and pivot ordering. Category and item screens. `/menu` API. | Done (merged) |
 | M4 | Ordering core | Ordering settings, orders, items and history. `OrderStatus`, `PlaceOrder`, `ChangeOrderStatus`, `OrderPlaced`. `/orders` API. | Done (merged) |
-| M5 | Staff order workflow | Orders screen, status actions, Pause/Resume ordering, new-order notifications. Rooms screen: deleting a room that has orders says "deactivate it instead". | Done (in review) |
-| M6 | Wrap-up | Done: `status_history` in the order payload (§7.6). To do: demo seed data, full test run including PostgreSQL (with its own PHPUnit configuration, §17.3), documentation updates. | In progress |
+| M5 | Staff order workflow | Orders screen, status actions, Pause/Resume ordering, new-order notifications. Rooms screen: deleting a room that has orders says "deactivate it instead". | Done (merged) |
+| M6 | Wrap-up | `status_history` in the order payload (§7.6). Demo seed data (§17.3). The suite on PostgreSQL with `phpunit.pgsql.xml` and `composer test:pgsql`. README, CLAUDE.md and this plan brought up to date. | Done (in review) |
 
-Known gaps and notes for the next milestones:
+Known gaps and notes:
 
-- **M5 choices to discuss:** see §18.4 before M5 is merged.
-- **M5 has only been verified by the test suite** (230 tests on in-memory SQLite). The Orders screen has not been checked in a browser yet, and the delete refusal on the Rooms screen has not been checked on PostgreSQL. On PostgreSQL the refusal is SQLSTATE `23503`, which the screen recognises as an integrity-constraint error. Check both during review or in M6.
+- **M5 choices are still open:** M5 was merged before the choices in §18.4 were decided. Each one works as built.
+- **The Orders screen has not been checked in a browser yet.** Every screen is covered by Livewire tests, and the demo data (§17.3) gives every tab of the Orders screen rows to try.
+- **PostgreSQL test run (M6, 2026-12-14):** all 241 tests pass on PostgreSQL 18 and on in-memory SQLite. That includes the 10 Filament-screen and console tests that failed in a trial run on 2026-12-08 under `php artisan config:cache`, and the Rooms screen's delete refusal (SQLSTATE `23503` on PostgreSQL).
+- **PostgreSQL aborts a transaction after any failed statement.** The first PostgreSQL run found that the two places that catch a database error and carry on, the room delete refusal and the new-order notification, broke any enclosing transaction. Production was not affected, because neither runs inside a transaction there: Filament actions use no transaction unless the panel enables `databaseTransactions()`, and `OrderPlaced` is dispatched after commit. Both now run the failing statement in their own `DB::transaction()`, which is a savepoint when a transaction is open. New code that catches a database error must do the same.
 - **Two staff members changing the same order at the same moment.** The row lock in `ChangeOrderStatus` refuses the second change, and the Orders screen turns that into "Status not changed". No test covers that screen message: Filament re-checks the order's status before running an action, so a test cannot reach the race. The lock itself is covered by the stale-copy test.
-- **PostgreSQL test run (M6):** `phpunit.xml` forces SQLite, so the run needs a dedicated PHPUnit configuration that changes only the database variables. The guard already accepts `food_menu_testing`. Two lessons from a trial run on 2026-12-08:
-  - `php artisan config:cache` is not a substitute. It bakes in the whole `.env` (`APP_ENV=local`, database sessions and cache), and under it 10 Filament-screen and console tests failed. All API, action and ordering tests passed. Re-check those 10 with the proper configuration.
-  - When the test database is missing, Laravel's migrate step creates it on the PostgreSQL server automatically, and the first run on a just-created database can fail spuriously. Create `food_menu_testing` up front (§17.3).
 
 InterNACHI/Modular 3.0.2 is installed for M2 onwards (`config/app-modules.php`, namespace `Modules`, directory `app-modules`).
 
@@ -1205,17 +1205,30 @@ APP_DISPLAY_TIMEZONE=Africa/Cairo
 Then:
 
 ```bash
-composer setup                  # dependencies, .env, key, migrations, storage link, assets
+composer setup                  # dependencies, key, migrations, storage link, assets
+php artisan migrate:fresh --seed  # demo hotel (erases the database), or:
 php artisan app:create-admin    # first administrator (or promote an existing account)
 composer run dev                # server, queue, logs and Vite
-php artisan test --compact      # test suite (always in-memory SQLite)
+php artisan test --compact      # test suite on in-memory SQLite
 ```
 
-Before a release, run the suite against PostgreSQL in its own database. `phpunit.xml` forces in-memory SQLite (§16), so shell variables such as `DB_CONNECTION=pgsql` no longer switch the suite to PostgreSQL. M6 adds a dedicated PHPUnit configuration for this run. Until then there is no working PostgreSQL test command. The database can already be created:
+**Demo data.** `DatabaseSeeder` builds a demo hotel and refuses to run in production, even with `--force`:
+
+- **Staff:** `admin@example.com`, `menu@example.com` and `orders@example.com`, one per role, all with the password `password`.
+- **Rooms:** twelve rooms on three floors, room 105 inactive, and no paired tablet, so pairing is tried for real.
+- **Menu:** built from `app-modules/menu/database/seeders/demo/data.json` and its photos. Ten categories and 27 items, with items in two categories, three sold-out items, one archived item (Mango Juice) and an inactive category (Kids).
+- **Orders:** fourteen orders over the last three days, in every status, with their full histories. Times are relative to the moment of seeding. Status changes go through `ChangeOrderStatus`, and only the two pending orders notify staff.
+
+Each module seeds its own data (`DemoRoomSeeder`, `DemoMenuSeeder`, `DemoOrderSeeder`), and `DemoStaffSeeder` lives in core.
+
+Before a release, run the suite against PostgreSQL in its own database. `phpunit.xml` forces in-memory SQLite (§16), so shell variables such as `DB_CONNECTION=pgsql` cannot switch the suite to PostgreSQL. `phpunit.pgsql.xml` is an exact copy of it, except that `DB_CONNECTION` is `pgsql` and `DB_DATABASE` is `food_menu_testing`. The host, user and password come from `.env`. Keep the two files in step.
 
 ```bash
 docker exec food-menu-postgres createdb -U food_menu food_menu_testing   # once
+composer test:pgsql
 ```
+
+Create the database up front. When it is missing, Laravel's migrate step creates it automatically, and the first run on a just-created database can fail spuriously. Don't use `php artisan config:cache` for test runs. It bakes in the whole `.env` (`APP_ENV=local`, database sessions and cache), and Filament-screen tests fail under it.
 
 Editors that load `.env` into their terminals, such as VS Code with `python.terminal.useEnvFile`, made the suite wipe the development database before the protection in §16 existed. The tests are safe now, but keep that setting off for this project. Otherwise every terminal still carries the `.env` values.
 
@@ -1231,7 +1244,8 @@ Editors that load `.env` into their terminals, such as VS Code with `python.term
 | Admin panel | Filament 5 |
 | Android app | Kotlin |
 | Database | PostgreSQL 18 for development (Docker) and production. In-memory SQLite for the test suite. |
-| Test isolation | The suite can never use the development database: `phpunit.xml` forces in-memory SQLite and `tests/TestCase` refuses any other database except one named `*_testing` (§16). |
+| Test isolation | The suite can never use the development database: `phpunit.xml` forces in-memory SQLite and `tests/TestCase` refuses any other database except one named `*_testing` (§16). `phpunit.pgsql.xml` runs the same suite on PostgreSQL in `food_menu_testing` (§17.3). |
+| Demo data | `php artisan migrate:fresh --seed` builds a demo hotel with staff, rooms, the menu from the demo file, and orders in every status. No tablet is seeded. Seeding is refused in production (§17.3, agreed 2026-12-14). |
 | Deployment isolation | Separate backend and database per hotel. |
 | Architecture | Modular monolith with InterNACHI/Modular: core plus the `rooms`, `menu` and `ordering` modules. |
 | Device authentication | Laravel Sanctum, one revocable token per tablet. |

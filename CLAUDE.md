@@ -4,23 +4,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project State
 
-A food menu application built on a near-stock Laravel 13 skeleton (single `init commit`). No domain code exists yet: only the default `User` model, the `welcome` view, and the example tests. Expect to create the menu domain (models, migrations, routes, views) from scratch, following Laravel defaults and the rules below.
+The backend of a hotel smart-room food-ordering system: a versioned JSON API (`/api/v1`) for the room tablets and a Filament 5 admin panel (`/admin`) for staff. `PLAN.md` is the product and technical plan. It holds the API contract (§7), the agreed decisions (§18), and the milestones with their status (§17). Read the relevant sections before changing behavior, and update them in the same change when behavior changes.
+
+Domain code lives in three InterNACHI/Modular modules under `app-modules/` (`rooms`, `menu`, `ordering`). Staff accounts and roles (`App\Enums\StaffRole`), the `App\Support\Money` helper and the panel provider stay in `app/`.
 
 ## Commands
 
-- First-time setup: `composer setup` (installs deps, copies `.env`, generates the key, migrates, builds assets)
+- First-time setup: `composer setup` (installs deps, generates the key, migrates, links storage, builds assets). Copy `.env.example` to `.env` and set `DB_PASSWORD` first.
+- Demo data: `php artisan migrate:fresh --seed` (erases the database; refused in production)
+- First administrator without demo data: `php artisan app:create-admin`
 - Dev environment: `composer run dev`, which runs `php artisan dev` (server, queue, logs, and Vite together)
 - Frontend only: `npm run dev` / `npm run build`
 - All tests: `composer test` (clears config first) or `php artisan test --compact`
-- Single test: `php artisan test --compact tests/Feature/ExampleTest.php` or `php artisan test --compact --filter=testName`
+- Single test: `php artisan test --compact app-modules/ordering/tests/Feature/OrderApiTest.php` or `php artisan test --compact --filter=testName`
+- Tests on PostgreSQL: `composer test:pgsql` (uses `phpunit.pgsql.xml` and the `food_menu_testing` database)
 - Format PHP: `vendor/bin/pint --dirty --format agent`
 
 ## Stack Notes
 
-- Database is SQLite (`database/database.sqlite`) locally. Sessions, cache, and queue all use the `database` driver, so their tables must be migrated.
-- Tests run against in-memory SQLite (`phpunit.xml`). `RefreshDatabase` is **commented out** in `tests/Pest.php`, so feature tests that touch the database must opt in with `uses(RefreshDatabase::class)`, or you can enable it there.
+- Database is PostgreSQL 18 locally, in the Docker container `food-menu-postgres` (`docker start food-menu-postgres`). Sessions, cache, and queue all use the `database` driver.
+- Tests run against in-memory SQLite (`phpunit.xml`), and against PostgreSQL with `phpunit.pgsql.xml`; keep the two files identical apart from `DB_CONNECTION` and `DB_DATABASE`. `tests/Pest.php` applies `RefreshDatabase` to `tests/Feature` and every module's `tests` directory. `tests/TestCase.php` refuses any database other than in-memory SQLite or one named `*_testing`.
+- On PostgreSQL, a failed statement aborts the surrounding transaction. Code that catches a database error and carries on must run the failing statement in its own `DB::transaction()` (a savepoint when nested), as `EditRoom::deleteUnlessReferenced()` and `NotifyStaffOfNewOrder` do.
+- Money is stored as integer minor units; convert and format with `App\Support\Money`. Times are stored in UTC.
 - Tailwind CSS v4 runs through `@tailwindcss/vite` with no `tailwind.config.js`; theme config lives in `resources/css/app.css`. Vite entry points are `resources/css/app.css` and `resources/js/app.js`.
-- `bootstrap/app.php` is the place to configure routing, middleware, and exceptions (there is no `Kernel`). Exceptions already render as JSON for `api/*` and for `expectsJson()` requests, but no `routes/api.php` exists yet.
+- `bootstrap/app.php` is the place to configure routing, middleware, and exceptions (there is no `Kernel`). Exceptions render as JSON for `api/*` and for `expectsJson()` requests.
 - The `.claude/skills/infer-conventions` skill only runs on explicit request.
 - The Laravel Boost MCP server (`.mcp.json`) generates the block below and `AGENTS.md`. Don't hand-edit inside `<laravel-boost-guidelines>
 === foundation rules ===
