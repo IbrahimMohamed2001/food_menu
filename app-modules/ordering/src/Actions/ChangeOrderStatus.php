@@ -19,15 +19,15 @@ use Modules\Ordering\Models\Order;
 final class ChangeOrderStatus
 {
     /**
-     * @param  string|null  $reason  Required to reject or cancel; it is then shown to the guest.
-     *                               For any other status it is kept only as the history note.
+     * @param  string|null  $reason  Required to reject or cancel; it is shown to the guest and kept in the history.
+     *                               Other status changes carry no text, so a reason given for them is ignored.
      *
      * @throws StatusReasonRequiredException
      * @throws InvalidStatusTransitionException
      */
     public function execute(Order $order, OrderStatus $status, User $changedBy, ?string $reason = null): Order
     {
-        $reason = filled($reason) ? trim($reason) : null;
+        $reason = $status->requiresReason() && filled($reason) ? trim($reason) : null;
 
         if ($status->requiresReason() && $reason === null) {
             throw new StatusReasonRequiredException($status);
@@ -43,7 +43,7 @@ final class ChangeOrderStatus
 
             $lockedOrder->update([
                 'status' => $status,
-                'status_reason' => $status->requiresReason() ? $reason : null,
+                'status_reason' => $reason,
             ]);
 
             $lockedOrder->statusHistories()->create([

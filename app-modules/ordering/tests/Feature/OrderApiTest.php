@@ -1,8 +1,11 @@
 <?php
 
+use App\Models\User;
 use Illuminate\Support\Facades\Event;
 use Modules\Menu\Models\MenuCategory;
 use Modules\Menu\Models\MenuItem;
+use Modules\Ordering\Actions\ChangeOrderStatus;
+use Modules\Ordering\Enums\OrderStatus;
 use Modules\Ordering\Events\OrderPlaced;
 use Modules\Ordering\Models\FoodOrderingSetting;
 use Modules\Ordering\Models\Order;
@@ -94,6 +97,9 @@ describe('POST /api/v1/orders', function () {
             'total' => ['amount' => 31100, 'currency' => 'EGP', 'formatted' => "EGP\u{00A0}311.00"],
             'placed_at' => '2026-11-23T10:20:00+00:00',
             'updated_at' => '2026-11-23T10:20:00+00:00',
+            'status_history' => [
+                ['status' => 'pending', 'changed_at' => '2026-11-23T10:20:00+00:00'],
+            ],
         ]]);
 
         expect($order->public_id)->toBeString()->toHaveLength(26);
@@ -280,6 +286,19 @@ describe('GET /api/v1/orders', function () {
             ->assertJsonPath('meta.per_page', 20)
             ->assertJsonPath('meta.total', 21);
     });
+
+    it('leaves the status history out of each listed order', function () {
+        $room = Room::factory()->create();
+        $device = Device::factory()->for($room)->create();
+        $order = Order::factory()->for($room)->create();
+        $order->statusHistories()->create(['new_status' => OrderStatus::Pending]);
+
+        $response = $this->withToken(tabletToken($device))->getJson(route('api.v1.orders.index'));
+
+        $response->assertOk()
+            ->assertJsonPath('data.0.id', $order->public_id)
+            ->assertJsonMissingPath('data.0.status_history');
+    });
 });
 
 describe('GET /api/v1/orders/{id}', function () {
@@ -301,6 +320,29 @@ describe('GET /api/v1/orders/{id}', function () {
             ->assertJsonPath('data.id', $order->public_id)
             ->assertJsonPath('data.items.0.name', 'Fruit Salad')
             ->assertJsonPath('data.items.0.unit_price.amount', 6000);
+    });
+
+    it('returns the status timeline oldest first, without skipped statuses or who made each change', function () {
+        $this->travelTo('2026-11-23 10:20:00');
+        $room = Room::factory()->create();
+        $device = Device::factory()->for($room)->create();
+        $staff = User::factory()->orderOperator()->create();
+        $order = Order::factory()->for($room)->create();
+        $order->statusHistories()->create(['new_status' => OrderStatus::Pending]);
+        $this->travelTo('2026-11-23 10:25:00');
+        (new ChangeOrderStatus)->execute($order, OrderStatus::Confirmed, $staff);
+        $this->travelTo('2026-11-23 10:50:00');
+        (new ChangeOrderStatus)->execute($order, OrderStatus::Delivered, $staff);
+
+        $response = $this->withToken(tabletToken($device))->getJson(route('api.v1.orders.show', $order->public_id));
+
+        $response->assertOk()
+            ->assertJsonPath('data.status', 'delivered')
+            ->assertJsonPath('data.status_history', [
+                ['status' => 'pending', 'changed_at' => '2026-11-23T10:20:00+00:00'],
+                ['status' => 'confirmed', 'changed_at' => '2026-11-23T10:25:00+00:00'],
+                ['status' => 'delivered', 'changed_at' => '2026-11-23T10:50:00+00:00'],
+            ]);
     });
 
     it('returns 404 for an order from another room', function () {
