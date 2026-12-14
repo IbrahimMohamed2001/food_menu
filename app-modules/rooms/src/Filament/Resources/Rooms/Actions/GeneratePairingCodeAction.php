@@ -3,14 +3,14 @@
 namespace Modules\Rooms\Filament\Resources\Rooms\Actions;
 
 use Filament\Actions\Action;
-use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Js;
 use Modules\Rooms\Actions\GeneratePairingCode;
+use Modules\Rooms\Filament\Resources\Rooms\Pages\EditRoom;
 use Modules\Rooms\Models\Room;
 
 /**
- * Filament page action that generates a pairing code and shows it to the staff member.
+ * Filament page action that generates a pairing code, then opens the dialog that shows it
+ * (ShowPairingCodeAction) in its place.
  */
 class GeneratePairingCodeAction extends Action
 {
@@ -28,31 +28,16 @@ class GeneratePairingCodeAction extends Action
             ->icon('heroicon-o-device-tablet')
             ->color('primary')
             ->requiresConfirmation(false)
-            ->action(function (Room $record, GeneratePairingCode $generatePairingCode): void {
+            ->action(function (Room $record, GeneratePairingCode $generatePairingCode, EditRoom $livewire): void {
                 $pairingCode = $generatePairingCode->execute(
                     room: $record,
                     createdByUserId: Auth::id(),
                 );
 
-                $plainCode = $generatePairingCode->plainCode();
-                $formatted = GeneratePairingCode::formatCode($plainCode);
-
-                Notification::make()
-                    ->title('Pairing code generated')
-                    ->body(str("Enter **{$formatted}** on the tablet. The code expires in 15 minutes.")->markdown()->toHtmlString())
-                    ->success()
-                    ->persistent()
-                    ->actions([
-                        Action::make('copy_code')
-                            ->label('Copy code')
-                            ->icon('heroicon-o-clipboard-document')
-                            ->button()
-                            ->alpineClickHandler(
-                                'window.navigator.clipboard.writeText('.Js::from($formatted).')
-                                $tooltip('.Js::from('Code copied').', { theme: $store.theme })'
-                            ),
-                    ])
-                    ->send();
+                $livewire->replaceMountedAction(ShowPairingCodeAction::getDefaultName(), [
+                    'pairingCodeId' => $pairingCode->id,
+                    'code' => GeneratePairingCode::formatCode($generatePairingCode->plainCode()),
+                ]);
             });
     }
 }
