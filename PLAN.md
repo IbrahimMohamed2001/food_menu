@@ -1,7 +1,7 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 as milestones M7–M14 (§17.2), with one design question still open (§18.4).
+**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 as milestones M7–M14 (§17.2), with its decisions in §18.4. Next: M7.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
@@ -523,7 +523,7 @@ order_item_modifiers      id, order_item_id, group_name_snapshot, option_name_sn
 
 ### 5.8 Future: working hours (Phase 2)
 
-Planned for M13 (§17.2). Until then, staff use the Pause ordering switch (§5.1). How staff set the hours is the one Phase 2 question still open (§18.4 B, question 15). This section describes the recommended design: the hours are part of the category form and of a Kitchen hours page, with no separate schedules screen.
+Planned for M13 (§17.2). Until then, staff use the Pause ordering switch (§5.1). Staff set the hours on the category form and on a Kitchen hours page, with no separate schedules screen (§18.4 B, question 15).
 
 ```text
 menu_category_hours     id, menu_category_id (cascade on delete), days, opens_at, closes_at, timestamps   (menu module)
@@ -1291,7 +1291,7 @@ What M12 delivers:
 
 #### M13: Working hours
 
-**Why:** replaces the nightly manual pause and supports a breakfast menu, the two time rules most hotels have. The design and its rules are in §5.8. How staff set the hours is still open (§18.4 B, question 15). This is the recommended way:
+**Why:** replaces the nightly manual pause and supports a breakfast menu, the two time rules most hotels have. The design and its rules are in §5.8.
 
 - **Category hours** (Menu managers, Administrators): the category form gets a **Serving hours** section, with **All day** (the default) or **Set hours**. Set hours shows a list of time slots, each with its days (**Every day**, or the days ticked, because weekends differ by country) and its opening and closing times. Breakfast 06:30–10:30 from Sunday to Thursday and 07:00–11:30 on Friday and Saturday is two slots, and late night 22:00–02:00 is one slot that crosses midnight. The categories list shows each category's hours and whether it is open now.
 - **Kitchen hours** (Settings, Administrators): the same editor for ordering as a whole, plus the message guests see while the kitchen is closed. Outside these hours ordering is closed, exactly as if staff had paused it. The Pause switch still works on top, for unplanned closures.
@@ -1354,7 +1354,7 @@ What M12 delivers:
 | Idempotency keys | Phase 2, M8 (§6.3). |
 | Hotel profile | Phase 2, M11. The name and logo only. |
 | Charges | Phase 2, M12. Service charge, tax and delivery fee, with prices with or without tax, chosen per hotel (§6.2). |
-| Working hours | Phase 2, M13 (§5.8). Category hours and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
+| Working hours | Phase 2, M13 (§5.8). Category hours, set on the category form, and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
 | Audit log | Phase 2, M14. Our own table and screen, no package. |
 | PMS integration | Phase 4. |
 
@@ -1391,7 +1391,7 @@ Questions about the Android app that nobody has decided yet. None of them blocks
 
 ### 18.4 Phase 2 decisions
 
-Agreed 2026-12-15, except question 15 in part B.
+Agreed 2026-12-15.
 
 #### A. Phase 1 choices
 
@@ -1429,7 +1429,7 @@ These choices were made while building the Orders screen and were never formally
 | 12 | M12 | Does the cart get its totals from the server, or compute them itself? | From `POST /orders/preview`, so the rounding lives in one place. |
 | 13 | M13 | Should single items have hours too? | No. Categories cover breakfast and late-night menus. |
 | 14 | M13 | Are closed categories shown with their hours, or hidden? | Hidden, like inactive categories. |
-| 15 | M13 | How do staff set the hours: on the category form and a Kitchen hours page, or as named schedules on their own screen that categories pick from? | **Open.** The recommendation is the category form (§5.8). Hotels have one to three timed categories, so a shared schedule rarely saves work, and staff set the hours where they edit the category. |
+| 15 | M13 | How do staff set the hours: on the category form and a Kitchen hours page, or as named schedules on their own screen that categories pick from? | On the category form and a Kitchen hours page (§5.8). Hotels have one to three timed categories, so a shared schedule rarely saves work, and staff set the hours where they edit the category. |
 | 16 | M14 | Does the audit log use a package or our own table? | Our own table and screen. The packages record changes but bring no screen. How long entries are kept is decided when M14 starts. |
 | 17 | Phase 4 | Do menu translations use a package or our own small cast? | Decided when that work is planned: our own, unless a package's Filament forms are fully customizable. |
 
