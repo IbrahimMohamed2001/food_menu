@@ -1,18 +1,18 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Approved implementation baseline, updated 2026-12-09
+**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 as milestones M7–M14 (§17.2), with its decisions in §18.4. Next: M7.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
 
-> **How to read this document.** Sections 1–11 describe the agreed product and technical design. Section 12 is the roadmap, section 17 tracks delivery, and section 18 lists every decision, including what changed from the first draft of this plan and the M5 choices still open for discussion (§18.4). When the implementation and this document disagree, fix whichever is wrong in the same change.
+> **How to read this document.** Sections 1–2 describe the product and how it is deployed, and section 3 summarizes what Phase 1 delivered. Sections 4–11 describe the technical design as built, plus the designs sketched for Phase 2 and later. Section 12 is the roadmap, section 17 holds the Phase 2 milestones, and section 18 lists every decision: the Phase 2 decisions are in §18.4, and the tablet-app questions left for later in §18.3. When the implementation and this document disagree, fix whichever is wrong in the same change.
 
 | Date | Change |
 | --- | --- |
-| 2026-12-09 | M5 (staff order workflow) delivered, awaiting review; M6 is next. Recorded the Orders screen and its status dialogs (§9.1–9.2), the new-order notification (§9.3, §11.1), the order policy (§8.2), how the Rooms screen refuses to delete a room that has orders (§4.3), the M5 tests (§16) and the remaining gaps (§17.2). The implementation choices made during M5 are listed for discussion in §18.4. Later the same day: dropped the optional staff note, so only Reject and Cancel take text (the reason the guest sees) and every other status change needs no typing (§5.5–5.6, §9.2, §18.1). Last change that day: the order payload gains `status_history`, so the tablet can show an order's status changes as a timeline with their times (§3.3, §5.5, §7.6, §18.1). It was delivered the same day as the first part of M6 (§16, §17.2). |
-| 2026-12-08 | Milestones M2, M3 and M4 delivered and merged; M5 is next. Recorded how the menu learns the pause state and the real module dependencies (§4.3), the optional staff note on status changes (§5.5–5.6), the test-database protection (§16, §17.3) and the known gaps left for M5–M6 (§17.2). Later the same day: the test guard accepts `*_testing` databases such as `food_menu_testing`, and handling the deletion of a room that has orders moved into M5. |
-| 2026-11-23 | Updated with every decision agreed during implementation planning: database, code modules, money, devices, status workflow, deferred scope. Milestones M0 and M1 delivered. |
+| 2026-12-15 | Phase 2 agreed (§17.2, §18.4). Every installation uses HTTPS, and internet is an installation requirement (§2.3). New milestones cover unreliable connections (M8) and an installation package (M10), and a pilot at one hotel follows M10. Payments and the multi-language menu move to Phase 4. Questions about the tablet app are listed for later (§18.3). |
+| 2026-12-14 | Phase 1 complete. The milestone-by-milestone record is replaced by a summary of what Phase 1 delivered (§3), and Phase 2 is proposed as milestones M7–M14 (§17.2), with the decisions it needs (§18.4). Git history keeps the detail of each Phase 1 milestone. |
+| 2026-11-23 | Implementation plan agreed: database, code modules, money, devices, status workflow and deferred scope. Phase 1 starts, in milestones M0–M6. |
 | — | Initial planning baseline. |
 
 ---
@@ -68,13 +68,28 @@ A hotel installation serves one hotel only. The database therefore has no `hotel
 
 ### 2.2 How a tablet finds its hotel
 
-Because every hotel runs its own backend, the tablet app has a **backend URL setting**. The installer sets it once per tablet (for example `https://food.hotel-example.com`), then pairs the tablet to a room with a one-time code (§3.2). The API never needs to know about other hotels.
+Because every hotel runs its own backend, the tablet app has a **backend URL setting**. The installer sets it once per tablet (for example `https://nile-hotel.<company-domain>`, §2.3), then pairs the tablet to a room with a one-time code (§3.2). The API never needs to know about other hotels.
 
-### 2.3 Deployment location is a separate decision
+### 2.3 Hosting
 
-A separate backend installation does not necessarily mean that the server is physically inside the hotel. An installation may be hosted on a cloud server or on-premises, depending on deployment requirements. PostgreSQL works the same with a managed cloud database or on an on-premises server.
+Each hotel's contract decides where its installation runs:
 
-The current decision is database and application isolation per hotel. The hosting topology, offline operation, and local/cloud synchronization strategy are separate infrastructure decisions (§18.3).
+- **Cloud:** a cloud server, reached over the internet.
+- **On-premises:** a server, mini PC or Raspberry Pi on the hotel's network. Tablets and staff reach it over the local network.
+
+Both use the same installation package (M10, §17.2) and follow the same rules (agreed 2026-12-15):
+
+- **HTTPS everywhere, with no HTTP mode.** Staff passwords, tablet tokens and orders never travel unencrypted, on any network.
+- **A name for each hotel.** Each installation gets a name under the company's domain, such as `nile-hotel.<company-domain>`, and a trusted Let's Encrypt certificate that renews automatically. An on-premises server proves it owns its name through a DNS record (the DNS-01 challenge), so it never has to be reachable from the internet. The DNS credentials on each server can change only that hotel's record.
+- **Images** stay on the server's own disk, in the cloud too, and are part of every backup.
+
+Installation requirements for an on-premises server:
+
+- **An internet connection**, for certificate renewal, offsite backups, updates and the clock. The system keeps working during an outage: tablets and staff reach the server over the local network, and a certificate lasts 90 days but renews after 60.
+- **A static IP address** on the hotel's network.
+- **A local name entry:** the hotel's router resolves the installation's name to that address. Without it, tablets cannot find the server while the internet is down, and some routers refuse public names that point to local addresses.
+
+On a Raspberry Pi, a Pi 5 with its clock battery is recommended. It keeps the time through a power cut during an internet outage, while a Pi without one sets its clock from the internet when it starts. Correct time matters for HTTPS, order times and working hours.
 
 ### 2.4 Shared codebase, independent installations
 
@@ -89,17 +104,17 @@ Avoid maintaining customer-specific forks unless there is a strong business reas
 
 ---
 
-## 3. MVP Definition
+## 3. Phase 1: MVP (Delivered)
 
-### 3.1 MVP objective
+### 3.1 Objective
 
-The MVP has one clear end-to-end objective:
+Phase 1 had one end-to-end objective:
 
 > A guest in a hotel room can open the food menu on the room tablet, select a meal, place an order, and have the meal delivered to that room. Hotel staff can manage the menu and receive and process the order through the administration panel.
 
-The MVP deliberately avoids advanced ordering options. The guest orders a menu item as it is configured in the system.
+The backend for this objective is complete. It was built in seven milestones, M0 to M6, between 2026-11-23 and 2026-12-14. Phase 1 deliberately left out advanced ordering options: the guest orders a menu item exactly as it is configured.
 
-### 3.2 MVP guest flow
+### 3.2 Guest flow
 
 1. An installer sets the hotel's backend URL in the tablet app's settings.
 2. An administrator opens **Rooms → Pair tablet** in the admin panel. A dialog shows a one-time code such as `K7Q2-XM4P`, valid for 15 minutes, and switches to "Tablet paired" as soon as a tablet uses it.
@@ -114,86 +129,69 @@ The MVP deliberately avoids advanced ordering options. The guest orders a menu i
 11. The tablet polls the order and shows its latest status, including the reason if the order was rejected or cancelled.
 12. The food is delivered to the room and the order is marked as delivered.
 
-### 3.3 MVP functionality
+### 3.3 What Phase 1 delivered
 
-#### Android application
+#### For the room tablet (API `/api/v1`, §7)
 
-- Backend URL setting and pairing screen (typed code).
+- **Pairing:** an administrator issues a one-time code (`XXXX-XXXX`, valid 15 minutes, single use), and the tablet exchanges it for its own revocable token. Each room has one tablet: pairing a replacement revokes the old one at once.
+- **Menu:** one request returns the ordering status, the currency, the categories in display order and every orderable item once, with sold-out items flagged.
+- **Ordering:** the tablet sends items, quantities and notes. The server takes the room from the tablet, checks availability and the pause switch, prices every line from the database, and saves the order with name and price snapshots in one transaction.
+- **Tracking:** the room's orders from the last 24 hours. For each order, its status, the reason if it was rejected or cancelled, and a timeline of its status changes.
+- **Protection:** consistent JSON errors, and rate limits of 120 requests a minute, 5 pairing attempts a minute per IP address and 10 orders a minute per tablet. Revoked tablets and staff browser sessions are refused.
+
+#### For hotel staff (admin panel `/admin`, §9)
+
+- **Staff and roles:** Administrator, Menu manager and Order operator, enforced by policies. Administrators create the accounts, and there is no self-registration. `php artisan app:create-admin` creates the first administrator. Staff change their own password on a profile page.
+- **Rooms:** create, edit and deactivate rooms. Pair a tablet through a dialog that shows the code and switches to "Tablet paired" when it is used. Unpair a tablet, and see each tablet's last activity. A room with order history cannot be deleted, only deactivated.
+- **Menu:** categories in drag-and-drop order. Items with a photo, price and preparation time, in several categories, with their own position in each. A sold-out switch in the list, and archive and restore.
+- **Orders:** a live list with tabs and counts, and the pending count in the navigation. An order page with the items, totals and full history. The status actions the workflow allows, where reject and cancel ask for the reason the guest sees. Pause and Resume ordering with a guest message. A notification in the bell for every new order.
+
+#### Foundations
+
+- A modular monolith: core plus the `rooms`, `menu` and `ordering` modules, with one-way dependencies (§4).
+- PostgreSQL 18, money stored as integer minor units, and times stored in UTC.
+- 248 Pest tests. GitHub Actions runs Pint and the whole suite on both in-memory SQLite and PostgreSQL 18 for every pull request and every push to `main` (§16).
+- A demo hotel for development (`php artisan migrate:fresh --seed`) with staff, rooms, a 27-item menu and orders in every status. Seeding is refused in production.
+
+#### Guarantees the backend enforces
+
+- The backend never trusts a room, price or total sent by the tablet.
+- An order and all its items are saved together or not at all, and they keep each item's name and price as they were when the order was placed.
+- Staff can identify the room of every order.
+- Tablet credentials are revocable, and pairing a new tablet revokes the room's previous one.
+
+### 3.4 What the tablet app does
+
+The Android app uses the Phase 1 API (§7) to:
+
+- Offer a backend URL setting and a pairing screen (typed code).
 - Store the device token securely (Android Keystore-backed storage) and return to the pairing screen on `401`.
 - Load the menu (`GET /api/v1/menu`) and show categories and items with name, description, image, price and availability.
-- Cart: add items, change quantities, remove items, optional item-level and order-level notes.
+- Keep a cart: add items, change quantities, remove items, and add optional item-level and order-level notes.
 - Submit the order. Disable the Submit button while the request is in flight, and never retry `POST /orders` automatically (§6.3).
 - Show the confirmation with the order number, the server-calculated total and the status.
 - Poll the active order's status every 10–15 seconds and show its status changes as a timeline with their times. List the room's recent orders.
 - Show the pause message when the menu reports `ordering.enabled = false`.
 
-#### Laravel API
+### 3.5 What Phase 1 left out
 
-- Device pairing with one-time codes, Sanctum token authentication and device-to-room association.
-- A single menu endpoint that lists every item once and keeps each category's own item order.
-- Order creation with validation, availability checks, server-side pricing, atomic persistence and snapshots.
-- Order retrieval scoped to the tablet's room and the last 24 hours, including each order's status timeline (`status_history`, §7.6).
-- Consistent JSON success and error formats, rate limiting, and no leakage of internal details.
+**Planned for Phase 2** (§17.2): the Phase 1 follow-ups, protection against duplicate orders and lost connections (idempotency keys, a cached menu, guest cancellation of a pending order), staff alerts and tablet health, an installation package, the hotel profile, tax, service charge and delivery fee, working hours, and reports with an audit log. Until the charges arrive (M12), the tax, service charge and delivery fee columns exist and stay at 0.
 
-#### Filament administration panel
-
-- Staff login with role-based access (Administrator, Menu manager, Order operator). No self-registration. A profile page lets staff change their own password.
-- Staff management (administrators only).
-- Rooms: create, edit and activate rooms. Pair and unpair the room's tablet, and see its status and last activity.
-- Menu categories with drag-and-drop order, and menu items with image, price, categories, a sold-out toggle and archive/restore.
-- Orders: a live list with tabs and counts, order details with items, totals and status history, permitted status actions, and Pause/Resume ordering.
-- A database notification for every new order.
-
-#### Operational minimum
-
-- Staff can identify the room for every order.
-- Orders keep each item's name and price as they were when the order was placed.
-- Order creation is atomic: an order and all its items are saved together or not at all.
-- Device credentials are revocable, and pairing a new tablet revokes the room's previous one.
-- The backend never trusts a room, price or total sent by the tablet.
-
-### 3.4 Explicitly out of scope for the MVP
-
-**Deferred to Phase 2** (planned, see §12):
-
-- Hotel profile: name, logo, address and admin-editable hotel settings.
-- Duplicate-submission protection with idempotency keys (§6.3).
-- Payment preference and payment recording (cash, POS card, room charge).
-- Multi-language menu content.
-- Working hours and time-based availability.
-- Tax, service charge and delivery fee configuration. The columns exist and stay at 0.
-
-**Not part of the MVP:**
+**Later phases, or not planned** (§12):
 
 - Item variants and modifiers, and mandatory or optional modifier groups.
 - Multiple menus, multiple tablets per room, and multiple kitchens or restaurant outlets.
 - Inventory and stock deduction.
 - Coupons, loyalty and promotions.
+- Payment preference and recording, and a multi-language menu. Both moved from Phase 2 to Phase 4.
 - Online payment gateway integration and split payments.
 - Automatic integration with a Property Management System (PMS).
 - Kitchen Display System (KDS).
 - Advanced delivery dispatch and staff assignment.
-- QR-code pairing, guest-initiated cancellation from the tablet, and push or websocket updates.
+- QR-code pairing, and push or websocket updates.
 - Multi-hotel shared database or centralized runtime tenancy.
 
-The design leaves room for these features, but the MVP does not implement them prematurely.
-
-### 3.5 MVP acceptance criteria
-
-The MVP is functionally complete when:
-
-- An administrator can create and manage staff accounts, rooms, categories and menu items.
-- A tablet can be paired with exactly one room using a one-time code, and pairing a replacement tablet revokes the old one.
-- The tablet retrieves the hotel's menu, with sold-out items flagged and archived items or inactive categories hidden.
-- A guest can submit an order containing one or more items and quantities, with optional notes.
-- The backend derives the room from the authenticated tablet and calculates totals from database prices, not client-supplied values.
-- The order and all its items are persisted consistently, with name and price snapshots.
-- Staff see the order and its room in the admin panel and are notified about it.
-- Staff can move the order through the agreed status workflow, and reject and cancel require a reason.
-- Staff can pause and resume ordering, and while ordering is paused new orders are refused with the pause message.
-- The tablet can retrieve its room's recent orders and each order's latest status, but never orders older than 24 hours or orders from other rooms.
-- A revoked tablet can no longer access the API.
-- Data from one hotel installation is isolated from every other hotel's installation.
+The design leaves room for these features without implementing them prematurely.
 
 ---
 
@@ -209,13 +207,12 @@ Microservices are not recommended for the MVP. They would add deployment, commun
 
 | Module | Location | Responsibility | Delivery |
 | --- | --- | --- | --- |
-| Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin` | Done (M1) |
-| Rooms | `app-modules/rooms` | Rooms, tablets (devices), pairing codes, device authentication, `/devices` API | Done (M2) |
-| Menu | `app-modules/menu` | Categories, items, availability, `/menu` API | Done (M3) |
-| Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, new-order notifications, `/orders` API | Done (M4–M5) |
-| Hotel profile | future module | Hotel identity and admin-editable settings | Phase 2 |
-| Payments | future module | Payment preference and settlement recording | Phase 2 |
-| Availability | future module | Working hours and time-based availability | Phase 2 |
+| Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin` | Phase 1 |
+| Rooms | `app-modules/rooms` | Rooms, tablets (devices), pairing codes, device authentication, `/devices` API | Phase 1 |
+| Menu | `app-modules/menu` | Categories, items, availability, `/menu` API | Phase 1 |
+| Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, new-order notifications, `/orders` API | Phase 1 |
+| Hotel | future module | Hotel profile (name and logo), and later the hotel's languages | Phase 2 (M11) |
+| Payments | future module | Accepted payment methods, payment preference and payment recording | Phase 4 |
 | Integrations | future module | PMS, kitchen and webhook connections | Phase 4 |
 
 ### 4.2 Code organization
@@ -247,10 +244,10 @@ app-modules/
 
 ### 4.3 Module rules
 
-- **Dependency direction:** `ordering` depends on `menu`, `rooms` and core. `menu` depends on `rooms` only for the tablet-authentication middleware (`EnsureDeviceIsActive`), and `rooms` depends only on core. Nothing in `rooms` or `menu` references `ordering`. For example, a room that has orders cannot be deleted because of the `orders.room_id` foreign key. The Rooms screen does not look for orders. It catches the database's refusal (any integrity-constraint error, SQLSTATE class `23`) and tells staff that the room has order history and should be deactivated instead (M5).
+- **Dependency direction:** `ordering` depends on `menu`, `rooms` and core. `menu` depends on `rooms` only for the tablet-authentication middleware (`EnsureDeviceIsActive`), and `rooms` depends only on core. Nothing in `rooms` or `menu` references `ordering`. For example, a room that has orders cannot be deleted because of the `orders.room_id` foreign key. The Rooms screen does not look for orders. It catches the database's refusal (any integrity-constraint error, SQLSTATE class `23`) and tells staff that the room has order history and should be deactivated instead.
 - **Ordering status in the menu:** the menu API reports whether ordering is paused without knowing about orders. The `menu` module defines the `ReportsOrderingStatus` contract with an always-open fallback, and the `ordering` module binds `DatabaseOrderingStatus`, which reads `food_ordering_settings`.
 - **Declared dependencies:** each module lists the modules it depends on in its own `composer.json`.
-- **Filament:** each module ships a plugin (for example `OrderingPlugin`) that discovers its resources. The module's service provider registers that plugin with `Panel::configureUsing()`, so the admin panel provider never changes when a module is added. `AdminPanelProvider` currently also registers the three plugins directly. That is harmless, because Filament keys plugins by id, but it contradicts this rule (§18.4).
+- **Filament:** each module ships a plugin (for example `OrderingPlugin`) that discovers its resources. The module's service provider registers that plugin with `Panel::configureUsing()`, so the admin panel provider never changes when a module is added. `AdminPanelProvider` currently also registers the three plugins directly. That is harmless, because Filament keys plugins by id, but it contradicts this rule, so M7 removes those registrations (§18.4 A, choice 9).
 - **Routes:** Modular loads module route files without a middleware group or prefix, so every module wraps its API routes in `Route::middleware('api')->prefix('api/v1')->name('api.v1.')`.
 - **Auto-discovery:** Modular discovers each module's migrations, factories, policies, event listeners and Artisan commands.
 - **Generators:** use `php artisan make:<type> --module=<name>`. For Filament resources, use `make:filament-resource … --resource-namespace='Modules\<Name>\Filament\Resources' --model-namespace='Modules\<Name>\Models'`. That generator still writes the files under `app/Filament/Resources/`, so move them into the module's `src/Filament/Resources/` afterwards. `make:class` ignores `--module`, so write plain classes such as actions by hand.
@@ -304,9 +301,9 @@ Installation-level configuration, set once per hotel in `.env`:
 | `paused_message` | string, nullable | Optional message shown to guests, e.g. "Kitchen closed until 7 AM". |
 | `created_at`, `updated_at` | timestamps | |
 
-Staff toggle this row with **Pause ordering / Resume ordering** on the Orders screen. Because working hours are not part of the MVP, this switch is how a hotel stops orders at night.
+Staff toggle this row with **Pause ordering / Resume ordering** on the Orders screen. Until kitchen hours arrive (M13, §5.8), this switch is how a hotel stops orders at night.
 
-The hotel profile (name, logo, address, admin-editable settings) is deferred to Phase 2. Do not add settings for hypothetical features. Add them when a real feature and use case exist.
+The hotel profile arrives in Phase 2 (M11, §17.2) as a single-row table in a new `hotel` module, holding only the hotel's name and logo. Do not add settings for hypothetical features. Add them when a real feature and use case exist.
 
 ### 5.2 Staff (core)
 
@@ -433,9 +430,9 @@ An item that only belongs to inactive categories is hidden and cannot be ordered
 | `status_reason` | string, nullable | Reason for rejection or cancellation, shown to the guest. |
 | `currency` | char(3) | Snapshot of `APP_CURRENCY`. |
 | `subtotal` | unsigned integer | Sum of line totals. |
-| `tax_amount` | unsigned integer, default 0 | 0 until tax rules are configured (Phase 2). |
-| `service_charge` | unsigned integer, default 0 | 0 until configured (Phase 2). |
-| `delivery_fee` | unsigned integer, default 0 | 0 until configured (Phase 2). |
+| `tax_amount` | unsigned integer, default 0 | 0 until tax rules are configured (Phase 2, M12). |
+| `service_charge` | unsigned integer, default 0 | 0 until configured (Phase 2, M12). |
+| `delivery_fee` | unsigned integer, default 0 | 0 until configured (Phase 2, M12). |
 | `total` | unsigned integer | `subtotal + tax_amount + service_charge + delivery_fee`. |
 | `notes` | text, nullable | Order-level note, up to 500 characters. |
 | `created_at`, `updated_at` | timestamps | `created_at` is the time the order was placed. |
@@ -498,7 +495,7 @@ delivered | rejected | cancelled → terminal
 - Reject is only possible while the order is `pending`. Cancel is possible from any non-terminal status.
 - Only reject and cancel carry text: the reason the guest sees. Every other change carries none, so staff move an order on without typing anything. `ChangeOrderStatus` ignores a reason given for any other status.
 - Transitions are re-checked inside a database transaction with a row lock, so two staff members cannot apply conflicting changes at the same moment.
-- `ChangeOrderStatus` (M4) implements these rules but does not check who is calling it. The Orders screen (M5) authorizes staff through `OrderPolicy::changeStatus` before calling it, and only offers the statuses `OrderStatus::canTransitionTo()` allows from the current one.
+- `ChangeOrderStatus` implements these rules but does not check who is calling it. The Orders screen authorizes staff through `OrderPolicy::changeStatus` before calling it, and only offers the statuses `OrderStatus::canTransitionTo()` allows from the current one.
 
 ### 5.7 Future: variants and modifiers (Phase 3)
 
@@ -524,29 +521,34 @@ order_item_modifiers      id, order_item_id, group_name_snapshot, option_name_sn
 - `order_items` will gain a nullable `variant_id` and a `variant_name_snapshot`.
 - Hotels that do not use variants or modifiers simply configure none.
 
-### 5.8 Future: availability schedules (Phase 2)
+### 5.8 Future: working hours (Phase 2)
 
-Working hours are a planned optional feature. Until then, staff use the Pause ordering switch (§5.1).
+Planned for M13 (§17.2). Until then, staff use the Pause ordering switch (§5.1). Staff set the hours on the category form and on a Kitchen hours page, with no separate schedules screen (§18.4 B, question 15).
 
 ```text
-availability_schedules        id, name, is_active, timestamps
-availability_schedule_rules   id, schedule_id, day_of_week, start_time, end_time, timestamps
+menu_category_hours     id, menu_category_id (cascade on delete), days, opens_at, closes_at, timestamps   (menu module)
+kitchen_hours           id, days, opens_at, closes_at, timestamps                                          (ordering module)
+food_ordering_settings  + kitchen_closed_message (nullable)
 ```
 
-Nullable `availability_schedule_id` references may later be added to categories and items. Proposed evaluation:
+- Each row is one time slot: the days it applies to (a JSON list of ISO weekdays, 1 = Monday) and its opening and closing times. Breakfast served 06:30–10:30 from Sunday to Thursday and 07:00–11:30 on Friday and Saturday is two slots.
+- A category without slots is open all day, and without kitchen slots ordering is never closed by the clock, so nothing changes for a hotel that sets no hours.
+- `App\Support\WeeklyHours` in core, like `Money`, says whether a set of slots is open at a given time and describes them for staff ("Every day 06:30–10:30"). Both modules use it, so neither depends on the other for hours.
 
-1. A sold-out item is unavailable regardless of schedule.
-2. A schedule assigned directly to an item applies to that item.
-3. A schedule assigned to a category applies to its items unless an item-level rule is explicitly designed to override it.
-4. If no schedule applies, there is no time-based restriction.
-5. All schedule evaluation uses the hotel's display timezone.
+Rules (agreed 2026-12-15):
 
-The exact inheritance and override rules must be documented and tested before implementation. Later enhancements may include date exceptions, holidays, temporary closures and special-event schedules.
+1. A sold-out or archived item is never orderable, whatever the time.
+2. A category with hours is open only inside its slots. Outside them it is hidden from the tablet, exactly like an inactive category.
+3. An item is orderable when it is available, not archived, and in at least one active category that is open now. This extends the rule in §5.4: an item in both Breakfast and Drinks stays orderable all day through Drinks, while an item only in Breakfast disappears after breakfast.
+4. Outside the kitchen hours, if any are set, ordering is closed for every item and the tablet shows the kitchen-closed message. The Pause switch still works on top, for closures nobody planned.
+5. Times are evaluated in `APP_DISPLAY_TIMEZONE`. A slot that closes before it opens crosses midnight and belongs to the day it opens: Friday 22:00–02:00 runs until 02:00 on Saturday. A slot's opening and closing times must differ.
+6. Single items have no hours of their own. Date exceptions, holidays and special-event hours are Phase 5.
 
-### 5.9 Future: payments (Phase 2)
+### 5.9 Future: payments (Phase 4)
 
-No online payment gateway is planned. Hotels may use cash, a physical POS card terminal or room charge, and the system will later record these without processing card details.
+Moved from Phase 2 to Phase 4 (agreed 2026-12-15). This design stays as the starting point. No online payment gateway is planned. Hotels may use cash, a physical POS card terminal or room charge, and the system will record these without processing card details.
 
+- A single-row settings table in the new `payments` module records which of the three methods the hotel accepts.
 - `orders.payment_preference` (nullable) will record the guest's requested method. It is **not** proof of payment.
 - A separate `order_payments` table will record settlement, which also leaves room for split payments:
 
@@ -559,7 +561,18 @@ methods:   cash · pos_card · room_charge
 statuses:  pending · collected · posted_to_room · voided · refunded
 ```
 
-Automatic room-charge posting requires a PMS or billing-system integration (Phase 4). Without it, staff handle room charges manually.
+- The dependency must stay one-way. `payments` depends on `ordering`, because its payments belong to orders. `ordering` still has to know the accepted methods at checkout, so it defines a contract that `payments` implements, the same pattern `menu` uses for the pause switch (§4.3).
+
+Automatic room-charge posting requires a PMS or billing-system integration (Phase 4). Without it, staff post room charges in the hotel's own system and record them here as `posted_to_room`.
+
+### 5.10 Future: menu translations (Phase 4)
+
+Moved from Phase 2 to Phase 4 (agreed 2026-12-15). This design stays as the starting point.
+
+- Each translatable column becomes a JSON object keyed by language, such as `{"en": "Fruit Salad", "ar": "سلطة فواكه"}`, stored as `jsonb` on PostgreSQL. The translatable texts are category and item names and descriptions, the pause message and the kitchen-closed message.
+- The hotel's languages and its default language are settings of the `hotel` module.
+- The API answers in the language of the tablet's `Accept-Language` header, falls back to the default language for a missing translation, and names the language it used in `Content-Language`.
+- `order_items` gains `name_translations`: the item's name in every offered language when the order was placed. `name_snapshot` keeps the default-language name, so staff screens and reports do not change.
 
 ---
 
@@ -592,20 +605,32 @@ subtotal   = Σ line_total
 total      = subtotal + tax_amount + service_charge + delivery_fee   (the last three are 0 in the MVP)
 ```
 
-All values are integers in minor units, so the MVP involves no rounding at all. When tax, service charge or delivery fees arrive (Phase 2), their rounding rule must be defined once in the pricing code and tested.
+All values are integers in minor units, so Phase 1 pricing involves no rounding at all.
+
+Planned charges (M12, §17.2), with rates stored in basis points (1400 means 14%). Each hotel chooses whether its menu prices include tax, and whether tax is also charged on the service charge and on the delivery fee (§18.4 B):
+
+```text
+service_charge = round(subtotal × service_rate)
+taxable        = subtotal, plus service_charge if it is taxed, plus delivery_fee if it is taxed
+
+prices without tax:  tax_amount = round(taxable × tax_rate)                   total = subtotal + service_charge + delivery_fee + tax_amount
+prices with tax:     tax_amount = round(taxable × tax_rate ÷ (1 + tax_rate))  total = subtotal + service_charge + delivery_fee
+```
+
+`round` rounds half up to the minor unit, once per charge, in one pricing class. When prices include tax, `tax_amount` is the tax already contained in the total ("includes VAT EGP 30.00") and is not added again.
 
 ### 6.3 Duplicate submissions
 
-Idempotency keys are **deferred to Phase 2**. Until then, a request retried after a network timeout could create a second order. The MVP mitigation:
+Idempotency keys are **planned for M8** (§17.2). Until then, a request retried after a network timeout could create a second order. The current mitigation:
 
 - The tablet disables Submit while the request is in flight and never retries `POST /orders` automatically. After a timeout it re-reads `GET /orders` before offering to submit again.
 - If a duplicate still reaches the kitchen, staff cancel it with a reason.
 
-Planned Phase 2 design:
+Planned design:
 
-- The tablet sends an `Idempotency-Key` header (one UUID per checkout, reused on every retry).
+- The tablet sends an `Idempotency-Key` header (one UUID per checkout, reused on every retry). The header is optional, so older app versions keep working.
 - `orders` stores `idempotency_key` and `request_hash`, unique per device.
-- A repeated key with the same body returns the original order (`200`). The same key with a different body returns `422`.
+- A repeated key with the same body returns the original order (`200`). The same key with a different body returns `422` with the error key `idempotency_key`.
 - A concurrent duplicate is caught by the unique index and answered with the original order.
 
 ---
@@ -802,6 +827,21 @@ Message texts are illustrative. The status codes and error keys are the contract
 - Validate ownership and access for every order retrieval.
 - Keep API behavior compatible with the Android app versions that are still supported.
 
+### 7.9 Planned additions (Phase 2)
+
+Every Phase 2 change is additive. Existing fields and endpoints keep their meaning, so tablets on an older app version keep working. The contract in §7.1–7.8 changes only when a milestone is delivered.
+
+| Milestone | Change |
+| --- | --- |
+| M7 | Image URLs follow the address the tablet used to reach the server. The fields do not change. |
+| M8 | `POST /orders` accepts an optional `Idempotency-Key` header (§6.3). Each line may carry the `unit_price` the guest saw, in minor units, and a different current price is refused with `422` and the error key `items.N.unit_price`. `GET /menu` sends an `ETag` and answers `304 Not Modified` to a matching `If-None-Match`. The new `POST /orders/{id}/cancel` cancels the room's order while it is pending, and refuses with `422` and the error key `status` once it is not. |
+| M9 | Every request may send `X-App-Version`. The tablet calls `GET /devices/me` every 5 minutes as a heartbeat. |
+| M11 | `GET /hotel`, without a token, returns the hotel's name and logo URL. |
+| M12 | `/menu` gains `charges`. The new `POST /orders/preview` returns an order's totals without saving it. Order totals include the configured charges, and the order payload gains `prices_include_tax`, so the tablet shows the tax as added or as included. |
+| M13 | Closed categories, and items that are only in closed categories, are left out of `/menu`, as inactive ones are. Outside kitchen hours, `ordering.enabled` is `false` and `ordering.message` is the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with `items.N.menu_item_id`. |
+
+M10 and M14 do not change the API. From M10, every installation answers only over HTTPS.
+
 ---
 
 ## 8. Authentication, Authorization, and Security
@@ -833,7 +873,7 @@ Message texts are illustrative. The status codes and error keys are the contract
 
 ### 8.3 General security requirements
 
-- Use HTTPS for production communication.
+- Serve every installation only over HTTPS, cloud and on-premises alike, with no HTTP mode (§2.3).
 - Validate (Form Requests) and authorize every API request.
 - Rate limit the API: 120 requests a minute in general, 5 a minute per IP for pairing, and 10 orders a minute per tablet.
 - Store secrets in `.env` or the hosting platform's secret store, and never commit `.env`.
@@ -853,11 +893,11 @@ Filament is the hotel-facing administration interface at `/admin`.
 
 | Screen | Navigation group | Access | Main capabilities |
 | --- | --- | --- | --- |
-| Orders | Orders | Administrator, Order operator | Live list, refreshed every 10 s, newest first. Tabs Active (the default), Pending, Delivered, Rejected/Cancelled and All, each with a count. Pending count badge in the navigation. Status actions (a **Status** menu on each row, buttons on the order page), an order details page, Pause/Resume ordering. Delivered in M5. |
+| Orders | Orders | Administrator, Order operator | Live list, refreshed every 10 s, newest first. Tabs Active (the default), Pending, Delivered, Rejected/Cancelled and All, each with a count. Pending count badge in the navigation. Status actions (a **Status** menu on each row, buttons on the order page), an order details page, Pause/Resume ordering. |
 | Menu categories | Menu | Administrator, Menu manager | Create and edit categories, activate or deactivate them, reorder by drag-and-drop. Manage each category's items and their order. |
 | Menu items | Menu | Administrator, Menu manager | Create and edit items with image, price, categories and preparation time. Sold-out toggle in the list. Archive and restore. |
-| Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Tablet status and last activity. Pair tablet, Unpair tablet. **Pair tablet** opens a dialog with the code in large type, a Copy button (it reads "Copied" for 3 s, and also works over plain http), its expiry time, and a warning when the room already has a tablet. While the code waits to be used, the dialog checks every 3 s and switches to "Tablet paired", "expired", or "no longer works" (a newer code was issued). Added 2026-12-14, replacing a notification. |
-| Staff | Hotel | Administrator | Create and edit staff accounts and roles. Delivered in M1. |
+| Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Tablet status and last activity. Pair tablet, Unpair tablet. **Pair tablet** opens a dialog with the code in large type, a Copy button (it reads "Copied" for 3 s, and also works over plain http), its expiry time, and a warning when the room already has a tablet. While the code waits to be used, the dialog checks every 3 s and switches to "Tablet paired", "expired", or "no longer works" (a newer code was issued). |
+| Staff | Hotel | Administrator | Create and edit staff accounts and roles. |
 
 There is no separate Devices screen: tablet status lives on the Rooms screen. There is no separate Settings page either: the ordering pause lives on the Orders screen.
 
@@ -930,7 +970,7 @@ Laravel API  →  PlaceOrder action  →  database transaction
                                             +----> Future webhook
 ```
 
-In the MVP, `OrderPlaced` triggers one listener, `NotifyStaffOfNewOrder` (M5), which sends the admin-panel notification. M4 dispatches the event (it implements `ShouldDispatchAfterCommit`). The listener runs synchronously after the order's transaction has committed, so an exception inside it would still reach the tablet as a `500` for an order that was saved, and the guest might order again. The listener therefore reports its own failures (`rescue()`) instead of throwing them. Any future listener on `OrderPlaced` needs the same protection, or must be queued. Do not introduce a queue, message broker or distributed event infrastructure without a concrete need. Laravel's database queue is already configured if asynchronous processing becomes useful.
+`OrderPlaced` triggers one listener, `NotifyStaffOfNewOrder`, which sends the admin-panel notification. The event implements `ShouldDispatchAfterCommit`, and the listener runs synchronously after the order's transaction has committed, so an exception inside it would still reach the tablet as a `500` for an order that was saved, and the guest might order again. The listener therefore reports its own failures (`rescue()`) instead of throwing them. Any future listener on `OrderPlaced` needs the same protection, or must be queued. Do not introduce a queue, message broker or distributed event infrastructure without a concrete need. Laravel's database queue is already configured if asynchronous processing becomes useful. For now there is no queue worker (§18.4 A, choice 1), because a stopped worker would silently stop new-order notifications. A worker joins the installation package (M10) with the first slow or external job, such as webhooks or a PMS integration in Phase 4.
 
 ### 11.2 Integration adapters
 
@@ -967,31 +1007,23 @@ Do not expose internal database models as webhook contracts. Define stable event
 
 The roadmap is incremental. Features are added when real hotel requirements support them.
 
-### Phase 1: MVP (in progress, see §17)
+### Phase 1: MVP (done)
 
-- Separate backend and PostgreSQL database per hotel.
-- Staff roles, staff management and admin access.
-- Rooms with one paired tablet each, one-time pairing codes and revocable tokens.
-- One menu with multiple categories (many-to-many), item images, prices, sold-out and archive states.
-- Guest cart with quantities and notes, and order submission.
-- Server-side pricing, atomic orders and snapshots.
-- Order status workflow with reasons, history and staff notifications.
-- Pause/Resume ordering.
-- Tablet order status display with a timeline of status changes, and 24-hour order history.
-- Basic security, validation and rate limiting.
+Delivered 2026-12-14. §3.3 summarizes what it includes.
 
-### Phase 2: Operational improvements
+### Phase 2: Operational improvements (agreed 2026-12-15)
 
-- Duplicate-submission protection with idempotency keys (§6.3).
-- Hotel profile module: name, logo, address and admin-editable settings.
-- Payment preference and manual recording of cash, POS card and room-charge payments (§5.9).
-- Tax, service charge and delivery fee configuration.
-- Working hours and availability schedules (§5.8).
-- Multi-language menu content.
-- Better order notifications (sound, push).
-- Basic reporting and order history.
-- More detailed staff roles and audit history.
-- Improved device health and last-seen monitoring.
+Eight milestones, M7 to M14, with a pilot at one hotel after M10. §17.2 describes them:
+
+- M7: Phase 1 follow-ups.
+- M8: Unreliable connections: duplicate-order protection, a cached menu and guest cancellation.
+- M9: Staff alerts and tablet health.
+- M10: Installation package.
+- Pilot at one hotel.
+- M11: Hotel profile and settings.
+- M12: Service charge, tax and delivery fee.
+- M13: Working hours.
+- M14: Reports, order history and audit log.
 
 ### Phase 3: Configurable menu options
 
@@ -1008,6 +1040,10 @@ The roadmap is incremental. Features are added when real hotel requirements supp
 - Multiple kitchens or restaurant outlets, with items and orders routed to the correct outlet.
 - Kitchen-specific statuses and preparation workflows.
 - External webhooks and integration adapters for hotel-specific systems.
+- Payment preference and recording: cash, POS card and room charge (§5.9). Moved from Phase 2.
+- A multi-language menu (§5.10). Moved from Phase 2.
+- Push notifications to staff devices and tablets, replacing polling. Moved from Phase 2.
+- More detailed staff roles, once a hotel's workflow needs them. Moved from Phase 2.
 
 ### Phase 5: Advanced guest and business features
 
@@ -1068,8 +1104,9 @@ This central service is not the hotel's food-ordering backend and is not require
 - Order creation is transactional, and status changes use row locks.
 - Order data never depends on menu records continuing to exist, because snapshots are authoritative.
 - PostgreSQL's transactional migrations make a failed upgrade roll back cleanly at each hotel.
+- On PostgreSQL a failed statement aborts the surrounding transaction. Code that catches a database error and carries on runs that statement in its own `DB::transaction()`, which is a savepoint when a transaction is open. The room delete refusal and the new-order notification do this.
 - Errors are logged with useful context and without secrets.
-- Database backup and restore procedures (PostgreSQL dumps or managed backups) must be documented for every installation.
+- Every installation backs up its database and images nightly, on the server and offsite, with a documented and tested restore (M10).
 
 ### Performance
 
@@ -1077,7 +1114,7 @@ This central service is not the hotel's food-ordering backend and is not require
 - Order history is paginated (20 per page).
 - Indexes cover the frequent queries: room plus time for tablet history, status plus time for the staff screen.
 - Polling is moderate: the tablet checks an active order every 10–15 s, the Orders screen refreshes every 10 s and notifications every 15 s.
-- Cache menu data only once cache invalidation is clear. Avoid premature optimization.
+- The menu sends an `ETag` (M8), so a tablet that checks for changes downloads the menu only when it has changed. Cache menu data on the server only once cache invalidation is clear. Avoid premature optimization.
 
 ### Maintainability
 
@@ -1101,33 +1138,34 @@ This central service is not the hotel's food-ordering backend and is not require
 - Track device `last_seen_at`.
 - Monitor queue failures once queues are used.
 - Define log retention and privacy practices.
-- Document installation, update, backup and restore procedures.
+- Document installation, update, backup and restore procedures (M10).
 
 ---
 
 ## 16. Testing Strategy
 
-**Tooling:** Pest 5 feature tests. Core tests live in `tests/`, and each module has its own `tests/` directory. They run against in-memory SQLite with `RefreshDatabase`. Filament screens are tested with `Livewire::test()`. The same suite also runs against PostgreSQL (§17.3).
+**Tooling:** Pest 5 feature tests. Core tests live in `tests/`, and each module has its own `tests/` directory. They run against in-memory SQLite with `RefreshDatabase`, and Filament screens are tested with `Livewire::test()`. At the end of Phase 1 the suite has 248 tests.
 
-**Continuous integration (added 2026-12-14):** GitHub Actions (`.github/workflows/ci.yml`) checks every pull request and every push to `main` with three parallel jobs: Pint's style check (`vendor/bin/pint --test`), the suite on SQLite (`composer test`), and the suite on a PostgreSQL 18 service (`composer test:pgsql`). Each job installs the locked dependencies on PHP 8.5 in a fresh checkout and builds its `.env` from `.env.example`. Frontend assets are not built, because no test needs them.
+**Continuous integration:** GitHub Actions (`.github/workflows/ci.yml`) checks every pull request and every push to `main` with three parallel jobs: Pint's style check (`vendor/bin/pint --test`), the suite on SQLite (`composer test`), and the suite on a PostgreSQL 18 service (`composer test:pgsql`). Each job installs the locked dependencies on PHP 8.5 in a fresh checkout and builds its `.env` from `.env.example`. Frontend assets are not built, because no test needs them.
 
-**Test-database protection (added 2026-12-08):** `RefreshDatabase` runs `migrate:fresh`, so a test run that reaches a real database wipes it. This happened once: an editor terminal exported `.env`, and those variables beat `phpunit.xml`. Two safeguards now prevent it:
+**PostgreSQL runs:** `composer test:pgsql` runs the same suite with `phpunit.pgsql.xml` in the `food_menu_testing` database. The README explains the one-time setup. That file is an exact copy of `phpunit.xml` except for `DB_CONNECTION` and `DB_DATABASE`, so keep the two in step. Create the test database up front: when it is missing, Laravel's migrate step creates it, and the first run on a just-created database can fail spuriously. Never use `php artisan config:cache` for test runs. It bakes in the whole `.env`, and Filament-screen tests fail under it.
+
+**Test-database protection:** `RefreshDatabase` runs `migrate:fresh`, so a test run that reaches a real database wipes it. This happened once, when an editor terminal exported `.env` and those variables beat `phpunit.xml`. Two safeguards now prevent it:
 
 - `phpunit.xml` sets every test variable both as `<env … force="true">` and as `<server>`, because Laravel reads `$_SERVER` first. Variables exported by the shell never reach the tests.
-- `tests/TestCase::createApplication()` refuses to boot against any database other than in-memory SQLite or one whose name ends in `_testing`, such as `food_menu_testing` (§17.3). This also catches a cached config (`php artisan config:cache`).
+- `tests/TestCase::createApplication()` refuses to boot against any database other than in-memory SQLite or one whose name ends in `_testing`, such as `food_menu_testing`. This also catches a cached config.
 
 ### Backend tests
 
 | Area | Behavior covered |
 | --- | --- |
-| Core (done, M0–M1) | `Money` conversion and formatting. Generic JSON 404 for the API. Panel access for every role. No public registration. Staff policy matrix. The Staff screen, including self-protection. `app:create-admin`. |
-| Rooms (M2) | Pairing succeeds with a valid code. Expired, used and unknown codes are rejected. Code normalization. A replacement tablet revokes the old token. The pairing rate limit. `/devices/me`. A revoked token gets 401. A staff session cannot call the API. Pair and unpair from the Rooms screen. The Pair tablet dialog shows a code that pairs a tablet to that room, its expiry in the display time zone, and a warning when the room already has a tablet. It switches to paired, expired or replaced and stops checking once the code is no longer waiting. It never reports on another room's code. |
-| Menu (M3) | Payload shape. No duplicate items. Pivot order. Inactive categories and archived items are excluded. The sold-out flag. The price input stores minor units. Role restrictions. |
-| Ordering (M4) | Room and prices come from the server even when the client sends them. Snapshots are stored. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping. Another room's order returns 404. Snapshots stay unchanged after a price change. Allowed and refused transitions, required reasons and history rows. A stale copy of an order cannot bypass the transition check. The menu reports the pause switch. |
-| Ordering (M5) | Placing an order notifies administrators and order operators but not menu managers, with the order number, room, item count, total and a link. A failed notification still places the order and is reported. The order policy and `pause-ordering` matrix for every role, and no role can create, edit or delete orders. The Orders screen returns 403 to menu managers, opens on the Active tab, and each tab lists exactly its statuses. The navigation badge counts pending orders. Confirming from the list records the staff member. The order page offers only the allowed next statuses, rejects with a reason the guest sees, and refuses a missing reason or one over 255 characters. The order page shows the room, items, totals and full history. Pause stores a trimmed message, the screen says ordering is paused and offers Resume, Resume keeps the message, and Pause pre-fills it. The Rooms screen keeps a room that has orders and says to deactivate it, and still deletes a room without orders. |
-| Ordering (M6) | `status_history` in the order payload: oldest first, starting with `pending` at `placed_at`, one entry per change, skipped statuses absent, and the last entry equal to `status`. Only `status` and `changed_at` are exposed, never the staff member or the note. The field is present on `POST /orders` and `GET /orders/{id}` and absent from the `GET /orders` list. |
-| Demo data (M6) | Seeding creates one staff account per role with the documented password, no tablets, and orders in every status. It refuses to run in production even with `--force`, before writing anything. The menu keeps the file's category and item order, creates an item listed in two categories once, stores prices in minor units, copies photos to the public disk (none for an item without a photo), and marks the inactive category, sold-out items and archived item. It warns when the installation's currency differs from the file's. Orders and their status changes are dated relative to now, changes are made by the order operator, the clock is restored afterwards, only pending orders notify staff, and a missing demo menu stops seeding with a message naming the seeder to run. |
-| Unit | The `OrderStatus` transition matrix. `Money`. |
+| Core | `Money` conversion and formatting. Generic JSON 404 for the API. Panel access for every role, and no public registration. The staff policy matrix and the Staff screen, including self-protection. `app:create-admin`. |
+| Rooms | Pairing with valid, expired, used and unknown codes, and code normalization. A replacement tablet revokes the old token. The pairing rate limit. `/devices/me`. A revoked token gets 401, and a staff session cannot call the API. The Pair tablet dialog (the code, its expiry, the warning for a room that already has a tablet, and its live status) and Unpair. Deleting a room that has orders is refused with "deactivate it instead". |
+| Menu | Payload shape, no duplicate items, and pivot order. Inactive categories and archived items are excluded, and sold-out items are flagged. Prices are stored in minor units. Role restrictions. The menu reports the pause switch. |
+| Ordering API | Room and prices come from the server even when the client sends them. Snapshots are stored and survive price changes. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping, and another room's order returns 404. `status_history`: its order, its fields, and where it appears. |
+| Status workflow | The full `OrderStatus` transition matrix (unit test). Required reasons and history rows. A stale copy of an order cannot bypass the transition check. |
+| Orders screen | Access per role, tabs and counts, the pending badge, status actions with reasons, the order page, and Pause and Resume with the guest message. New-order notifications: who gets them, what they say, and that a failed notification still places the order. |
+| Demo data | Seeding is refused in production before it writes anything. Staff, rooms, the menu from the demo file and orders in every status are created as the README documents. |
 
 ### Android tests and manual checks
 
@@ -1138,101 +1176,136 @@ This central service is not the hotel's food-ordering backend and is not require
 - Order confirmation, order status refresh and the status timeline (each change appears with its time, skipped statuses never show).
 - Paused ordering message.
 - Behavior after the device token is revoked (back to pairing).
+- Offline menu (M8): browsing and filling the cart without a connection, ordering refused until it returns, and the changed-price and removed-item notices on reconnect.
 
 ### Deployment checks
 
 - Fresh installation and migrations on PostgreSQL.
 - Device pairing on a production-like installation.
-- HTTPS configuration.
+- HTTPS from a tablet on the hotel network, including while the internet is down (on-premises).
+- Installation on a Raspberry Pi (arm64) as well as on an amd64 server.
 - Backup and restore.
 - Upgrade from a previous release.
 - API compatibility with the installed Android version.
 
 ---
 
-## 17. Implementation Milestones and Workflow
+## 17. Delivery
+
+The README covers local setup, the demo hotel and the test commands.
 
 ### 17.1 Workflow
 
-1. Implement one milestone at a time, each on its own branch (for example `feature/rooms-module`).
-2. A milestone is finished when its tests pass, Pint has formatted the code, and the list of changed files is ready.
-3. Review the code, then commit and merge to `main` before starting the next milestone.
+1. Implement one milestone at a time, each on its own branch (for example `feature/idempotency-keys`).
+2. Settle the milestone's open questions in §18.4 before it starts.
+3. A milestone is finished when its tests pass on SQLite and PostgreSQL, Pint has formatted the code, this plan describes what was built, and the list of changed files is ready.
+4. Review the code, then commit and merge to `main` before starting the next milestone.
 
-### 17.2 Milestones
+Milestone numbers continue from Phase 1 (M0–M6), so each milestone name stays unique in branches and commit messages.
 
-| # | Milestone | Scope | Status |
+### 17.2 Phase 2 milestones (agreed 2026-12-15)
+
+The order puts daily operation first. M7 settles Phase 1's loose ends on the Orders screen, M8 copes with hotel Wi-Fi that drops, and M9 makes sure no order and no offline tablet goes unnoticed. M10 packages the system so a hotel can run it, in the cloud or on-premises, and a pilot at one hotel starts right after. What that hotel asks for may reorder M11–M14 (§19, principle 10). M11 gives later settings their home, M12 makes totals include the charges, M13 replaces the nightly pause, and reports come last because revenue figures need the charges. Every API change is additive (§7.9), so tablets on an older app version keep working.
+
+| # | Milestone | What it delivers | Needs |
 | --- | --- | --- | --- |
-| M0 | Foundation | PostgreSQL setup. Sanctum and API routing. API rate limiting and generic JSON errors. Currency and display-timezone config. `Money` helper. Test setup. | Done (merged) |
-| M1 | Staff & access | Staff roles, panel access rules, Staff screen, `app:create-admin`, notifications table. Self-registration removed. | Done (merged) |
-| M2 | Rooms module | Rooms, devices and pairing codes. Pair, revoke and issue-code actions. Device middleware. `/devices` API. Rooms screen with Pair and Unpair. | Done (merged) |
-| M3 | Menu module | Categories, items and pivot ordering. Category and item screens. `/menu` API. | Done (merged) |
-| M4 | Ordering core | Ordering settings, orders, items and history. `OrderStatus`, `PlaceOrder`, `ChangeOrderStatus`, `OrderPlaced`. `/orders` API. | Done (merged) |
-| M5 | Staff order workflow | Orders screen, status actions, Pause/Resume ordering, new-order notifications. Rooms screen: deleting a room that has orders says "deactivate it instead". | Done (merged) |
-| M6 | Wrap-up | `status_history` in the order payload (§7.6). Demo seed data (§17.3). The suite on PostgreSQL with `phpunit.pgsql.xml` and `composer test:pgsql`. README, CLAUDE.md and this plan brought up to date. | Done (in review) |
+| M7 | Phase 1 follow-ups | The decided Phase 1 choices, image links that follow the tablet's address, the sold-out switch for order operators, and a browser walkthrough. | — |
+| M8 | Unreliable connections | Idempotency keys, a cached menu with a cart that survives outages, a price check when ordering, and guest cancellation of a pending order. | — |
+| M9 | Staff alerts and tablet health | A sound for every new order. Online and offline tablets, with their app versions. | — |
+| M10 | Installation package | One Docker Compose setup for the cloud and on-premises, with HTTPS, nightly backups and updates. | — |
+| — | Pilot | One hotel runs the system with real guests and staff. | M10 |
+| M11 | Hotel profile and settings | The hotel's name and logo on the tablet and in the panel. A Settings group for later milestones. | — |
+| M12 | Service charge, tax and delivery fee | Configured charges, with prices with or without tax, rate snapshots on orders and exact totals in the cart. | M11 |
+| M13 | Working hours | Category hours, such as a breakfast menu, and kitchen hours. | M11 |
+| M14 | Reports, order history and audit log | A dashboard, history filters with CSV export, and a log of staff changes. | M12 |
 
-Known gaps and notes:
+#### M7: Phase 1 follow-ups
 
-- **M5 choices are still open:** M5 was merged before the choices in §18.4 were decided. Each one works as built.
-- **The Orders screen has not been checked in a browser yet.** Every screen is covered by Livewire tests, and the demo data (§17.3) gives every tab of the Orders screen rows to try.
-- **PostgreSQL test run (M6, 2026-12-14):** all 241 tests pass on PostgreSQL 18 and on in-memory SQLite. That includes the 10 Filament-screen and console tests that failed in a trial run on 2026-12-08 under `php artisan config:cache`, and the Rooms screen's delete refusal (SQLSTATE `23503` on PostgreSQL).
-- **PostgreSQL aborts a transaction after any failed statement.** The first PostgreSQL run found that the two places that catch a database error and carry on, the room delete refusal and the new-order notification, broke any enclosing transaction. Production was not affected, because neither runs inside a transaction there: Filament actions use no transaction unless the panel enables `databaseTransactions()`, and `OrderPlaced` is dispatched after commit. Both now run the failing statement in their own `DB::transaction()`, which is a savepoint when a transaction is open. New code that catches a database error must do the same.
-- **Two staff members changing the same order at the same moment.** The row lock in `ChangeOrderStatus` refuses the second change, and the Orders screen turns that into "Status not changed". No test covers that screen message: Filament re-checks the order's status before running an action, so a test cannot reach the race. The lock itself is covered by the stale-copy test.
+**Why first:** the Phase 1 choices change the Orders screen, which later milestones build on.
 
-InterNACHI/Modular 3.0.2 is installed for M2 onwards (`config/app-modules.php`, namespace `Modules`, directory `app-modules`).
+- **Faster status changes** (§18.4 A, choices 3 and 4): each row on the Orders list gets one button for the usual next step: Confirm, Start preparing, Mark ready, Out for delivery or Mark delivered. The other allowed statuses stay in the menu beside it. Forward steps change in one click. Only **Mark delivered**, which ends the order, asks for confirmation, and Reject and Cancel still ask for the reason the guest sees.
+- **List order** (choice 5): the Active and Pending tabs list the oldest orders first, which is the order the kitchen works in. The history tabs keep the newest first.
+- **Plugin registration** (choice 9): `AdminPanelProvider` stops registering the module plugins, so every module, including the new Phase 2 ones, registers itself (§4.3).
+- **Image links:** photo URLs in the API follow the address the tablet used to reach the server instead of `APP_URL`, so a wrong `APP_URL` cannot break the menu's pictures.
+- **Sold-out switch for order operators** (§18.4 B): kitchen staff notice shortages first, so order operators see the Menu items list with the sold-out switch. They cannot create, edit or archive items.
+- **Browser walkthrough:** walk through the Orders, Rooms and Menu screens with the demo data in a real browser. Phase 1 covered them with Livewire tests only.
+- Afterwards, the kept Phase 1 choices move into §18.1, and §9 describes the new Orders screen.
 
-### 17.3 Local development
+#### M8: Unreliable connections
 
-Start PostgreSQL 18 once:
+**Why:** hotel Wi-Fi drops. Today a checkout retried after a timeout can create a second order, and a tablet without a connection shows no menu at all.
 
-```bash
-docker run -d --name food-menu-postgres --restart unless-stopped \
-  -e POSTGRES_DB=food_menu -e POSTGRES_USER=food_menu -e POSTGRES_PASSWORD=<choose-a-password> \
-  -p 127.0.0.1:5432:5432 -v food-menu-pgdata:/var/lib/postgresql postgres:18
-```
+- **Idempotency keys** (§6.3): the tablet sends one `Idempotency-Key` per checkout and reuses it on every retry. A retry returns the original order instead of placing a second one.
+- **Cached menu:** the tablet keeps the last menu it loaded, with its images, and shows it when the server cannot be reached. Guests can browse and fill the cart, but ordering waits for the connection, because only the server knows what is available now and at what price. `GET /menu` sends an `ETag`. A tablet that sends it back in `If-None-Match` gets an empty `304 Not Modified` while nothing has changed, so checking often costs almost nothing.
+- **Changed prices:** when the connection returns, the tablet reloads the menu and compares it with the cart. It shows each changed price, such as "Fruit Salad: EGP 60.00 → EGP 65.00", and removes items that are no longer available, telling the guest. A price can still change between that reload and pressing Order, so each line of `POST /orders` may carry the `unit_price` the guest saw. If the current price differs, the order is refused with the error key `items.N.unit_price`, and the tablet reloads the menu and shows the new price. The server still prices every order itself, and the field is optional, so older app versions keep working.
+- **Guest cancellation** (§18.4 B): `POST /orders/{id}/cancel` cancels the room's order while it is still pending. Once staff have confirmed it, the guest has to call. The status history records the change as "Room tablet", and staff get a notification in the bell, as for a new order: **Order #1042 cancelled by the guest**.
 
-`.env`:
+#### M9: Staff alerts and tablet health
 
-```dotenv
-DB_CONNECTION=pgsql
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_DATABASE=food_menu
-DB_USERNAME=food_menu
-DB_PASSWORD=<the password above>
+**Why:** the first problems a hotel meets in daily use are an order nobody noticed, because no one was watching the screen, and a tablet that went offline without anyone knowing.
 
-APP_CURRENCY=EGP
-APP_DISPLAY_TIMEZONE=Africa/Cairo
-```
+- **Sound alert:** the admin panel plays a short sound when a new order arrives, on whatever page staff have open. Browsers allow sound only after a click on the page, so the panel shows an **Enable sound** button until staff click it, once per session.
+- **Tablet status** (Administrators): the Rooms screen shows each tablet as Online or Offline (no contact for 15 minutes), its last contact and its app version, with a filter for offline tablets. For this, the tablet calls `GET /devices/me` every 5 minutes and sends its app version in an `X-App-Version` header on every request. A new `devices.app_version` column keeps the latest value.
+- **App versions in use:** the same column shows which app versions are still installed, which the app-version policy needs (§18.3).
+- **Optional, low priority** (§18.4 B): a browser notification when the panel's tab is in the background, from the same trigger as the sound.
 
-Then:
+#### M10: Installation package
 
-```bash
-composer setup                  # dependencies, key, migrations, storage link, assets
-php artisan migrate:fresh --seed  # demo hotel (erases the database), or:
-php artisan app:create-admin    # first administrator (or promote an existing account)
-composer run dev                # server, queue, logs and Vite
-php artisan test --compact      # test suite on in-memory SQLite
-```
+**Why before the pilot:** every hotel, in the cloud or on-premises, should be installed, backed up and updated the same tested way, with HTTPS from the first day (§2.3).
 
-**Demo data.** `DatabaseSeeder` builds a demo hotel and refuses to run in production, even with `--force`:
+- **One Docker Compose setup** with the application, PostgreSQL 18, Caddy as the web server, and a backup job. Caddy obtains and renews the HTTPS certificate, using the DNS-01 challenge on-premises. The images run on amd64 servers and mini PCs, and on arm64 boards such as the Raspberry Pi.
+- **Install:** one script asks for the hotel's name, currency and timezone, writes `.env` with generated secrets, starts the services, runs the migrations and creates the first administrator (`app:create-admin`).
+- **Backups:** every night, the database and the uploaded images, kept on the server and copied offsite. The offsite copy is encrypted before it leaves the server. The restore is documented and tested.
+- **Updates:** pull the new version and restart. A backup is taken first, and the migrations run on start. PostgreSQL rolls back a failed migration, and going back to the previous version means restoring that backup.
+- **Installation checklist:** the requirements in §2.3 (internet, a static IP and the local name entry in the router), the hotel's DNS record, a Pi 5 with its clock battery where a Raspberry Pi is used, pairing the tablets, and a restore test.
+- **No queue worker** (§18.4 A, choice 1). One joins the package with the first slow or external job (Phase 4).
+- The deployment checks in §16 run against this package.
 
-- **Staff:** `admin@example.com`, `menu@example.com` and `orders@example.com`, one per role, all with the password `password`.
-- **Rooms:** twelve rooms on three floors, room 105 inactive, and no paired tablet, so pairing is tried for real.
-- **Menu:** built from `app-modules/menu/database/seeders/demo/data.json` and its photos. Ten categories and 27 items, with items in two categories, three sold-out items, one archived item (Mango Juice) and an inactive category (Kids).
-- **Orders:** fourteen orders over the last three days, in every status, with their full histories. Times are relative to the moment of seeding. Status changes go through `ChangeOrderStatus`, and only the two pending orders notify staff.
+#### Pilot
 
-Each module seeds its own data (`DemoRoomSeeder`, `DemoMenuSeeder`, `DemoOrderSeeder`), and `DemoStaffSeeder` lives in core.
+After M10, one hotel runs the system with real guests and staff. Its feedback may reorder M11–M14.
 
-CI runs the suite against PostgreSQL on every pull request (§16). To run it locally, use its own database. `phpunit.xml` forces in-memory SQLite (§16), so shell variables such as `DB_CONNECTION=pgsql` cannot switch the suite to PostgreSQL. `phpunit.pgsql.xml` is an exact copy of it, except that `DB_CONNECTION` is `pgsql` and `DB_DATABASE` is `food_menu_testing`. The host, user and password come from `.env`. Keep the two files in step.
+#### M11: Hotel profile and settings (new `hotel` module)
 
-```bash
-docker exec food-menu-postgres createdb -U food_menu food_menu_testing   # once
-composer test:pgsql
-```
+**Why:** gives the tablet and the panel the hotel's identity, and gives later milestones one place for settings that staff change themselves.
 
-Create the database up front. When it is missing, Laravel's migrate step creates it automatically, and the first run on a just-created database can fail spuriously. Don't use `php artisan config:cache` for test runs. It bakes in the whole `.env` (`APP_ENV=local`, database sessions and cache), and Filament-screen tests fail under it.
+- **Hotel profile page** (Administrators): the hotel's name and logo, and nothing more until a screen needs it (§18.4 B). The admin panel shows them instead of the application name.
+- **Tablet:** after the installer types the backend URL, the tablet shows "Connected to <hotel name>" with the logo before it asks for the pairing code, so a wrong URL is noticed at once. This needs `GET /api/v1/hotel`, which answers without a token and returns only the name and the logo. The tablet also shows the logo in the menu header.
+- **Settings navigation group:** each module keeps its settings in its own single-row table, as `ordering` already does for the pause switch, and adds its own page to a **Settings** group: Hotel profile (M11), Charges (M12) and Kitchen hours (M13). No settings package is needed.
+- **Stays in `.env`:** `APP_CURRENCY`, because stored prices are minor units of that currency, and `APP_DISPLAY_TIMEZONE`, which is set once with the server.
 
-Editors that load `.env` into their terminals, such as VS Code with `python.terminal.useEnvFile`, made the suite wipe the development database before the protection in §16 existed. The tests are safe now, but keep that setting off for this project. Otherwise every terminal still carries the `.env` values.
+#### M12: Service charge, tax and delivery fee
+
+**Why:** totals are too low until charges can be configured. The order columns already exist and stay at 0. Hotels price food in one of two ways, and the product supports both (§18.4 B):
+
+- **Prices include tax:** required by consumer law in the EU, the UK, Australia, Japan and many other countries. The menu price is what the guest pays.
+- **Prices plus tax:** usual in the US and Canada, and in many hotels in Egypt and Southeast Asia, for example "subject to 12% service charge and 14% VAT", with VAT often charged on the service charge too.
+
+What M12 delivers:
+
+- **Charges page** (Settings, Administrators): the service charge percentage, the tax percentage and a flat delivery fee, all 0 until set, plus three switches: prices include tax, tax charged on the service charge, and tax charged on the delivery fee. An Egyptian hotel might set 12% service and 14% VAT, prices without tax, and tax on the service charge. A European hotel might set prices with tax and no service charge.
+- **Pricing:** one class computes every charge with the formulas in §6.2 and rounds each one once, half up, to the minor unit. Tests pin the rounding in both modes.
+- **History stays explainable:** each order stores the rates and the mode it used (`service_charge_rate` and `tax_rate` in basis points, and `prices_include_tax`), so an old order still explains its total after the settings change.
+- **Tablet:** the menu reports the charges, so the tablet can show "Prices are subject to 12% service charge and 14% VAT" or "Prices include 20% VAT". The cart shows the exact total before submitting, from a new `POST /api/v1/orders/preview`. It takes the same body as `POST /orders` and returns the totals without saving anything, so the rounding lives only on the server.
+- **Staff:** the order page and the new-order notification already show any charge that is not zero. When prices include tax, the tax line reads "includes VAT".
+
+#### M13: Working hours
+
+**Why:** replaces the nightly manual pause and supports a breakfast menu, the two time rules most hotels have. The design and its rules are in §5.8.
+
+- **Category hours** (Menu managers, Administrators): the category form gets a **Serving hours** section, with **All day** (the default) or **Set hours**. Set hours shows a list of time slots, each with its days (**Every day**, or the days ticked, because weekends differ by country) and its opening and closing times. Breakfast 06:30–10:30 from Sunday to Thursday and 07:00–11:30 on Friday and Saturday is two slots, and late night 22:00–02:00 is one slot that crosses midnight. The categories list shows each category's hours and whether it is open now.
+- **Kitchen hours** (Settings, Administrators): the same editor for ordering as a whole, plus the message guests see while the kitchen is closed. Outside these hours ordering is closed, exactly as if staff had paused it. The Pause switch still works on top, for unplanned closures.
+- **Tablet:** a closed category is hidden, like an inactive one, so a guest at noon does not see the breakfast menu. An item stays visible while any of its categories is open. Outside kitchen hours, `ordering.enabled` is `false` with the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with the usual error key `items.N.menu_item_id`.
+- **Not in M13:** hours on single items (§18.4 B), and date exceptions such as holidays (Phase 5).
+
+#### M14: Reports, order history and audit log
+
+**Why last:** revenue figures mean something only once the charges are part of the totals (M12).
+
+- **Dashboard** (Administrators): orders and revenue today and this week, the average time from order to delivery, the busiest hours and the best-selling items. Totals per payment method wait for payments (Phase 4).
+- **Order history:** date-range and room filters on the Orders screen, and a CSV export of the filtered orders for accounting.
+- **Audit log** (Administrators): a read-only screen of who changed what and when, in plain words, such as "Changed the price of Fruit Salad from EGP 60.00 to EGP 65.00" or "Paired a tablet to room 305". It covers prices, sold-out states, categories and their hours, rooms, tablet pairing, staff accounts and roles, the charges and the pause switch, with filters by staff member, area and date. Order status changes keep their own history (§5.5).
+- **Built in-house** (§18.4 B): one `audit_log` table in core and a small recorder, called by the action classes (pairing, pause and resume) and by model hooks on the fields that matter. Packages such as `spatie/laravel-activitylog` record changes but bring no screen, so the screen would be ours either way. How long entries are kept is decided when M14 starts.
 
 ---
 
@@ -1245,11 +1318,15 @@ Editors that load `.env` into their terminals, such as VS Code with `python.term
 | Backend framework | Laravel 13 |
 | PHP | 8.4 or newer (`composer.json` `^8.4`, since the locked Symfony 8 packages need 8.4.1). Developed and tested in CI on 8.5 (agreed 2026-12-14). |
 | Admin panel | Filament 5 |
-| Android app | Kotlin |
+| Android app | Kotlin, on Android 14 tablets. |
 | Database | PostgreSQL 18 for development (Docker) and production. In-memory SQLite for the test suite. |
-| Test isolation | The suite can never use the development database: `phpunit.xml` forces in-memory SQLite and `tests/TestCase` refuses any other database except one named `*_testing` (§16). `phpunit.pgsql.xml` runs the same suite on PostgreSQL in `food_menu_testing` (§17.3). |
-| Demo data | `php artisan migrate:fresh --seed` builds a demo hotel with staff, rooms, the menu from the demo file, and orders in every status. No tablet is seeded. Seeding is refused in production (§17.3, agreed 2026-12-14). |
+| Test isolation | The suite can never use the development database: `phpunit.xml` forces in-memory SQLite and `tests/TestCase` refuses any other database except one named `*_testing` (§16). `phpunit.pgsql.xml` runs the same suite on PostgreSQL in `food_menu_testing`. |
+| Demo data | `php artisan migrate:fresh --seed` builds a demo hotel with staff, rooms, the menu from the demo file, and orders in every status. No tablet is seeded. Seeding is refused in production (README, agreed 2026-12-14). |
 | Deployment isolation | Separate backend and database per hotel. |
+| Hosting | In the cloud or on-premises (server, mini PC or Raspberry Pi), per hotel contract, from one installation package (M10, §2.3). Agreed 2026-12-15. |
+| HTTPS | Every installation, with no HTTP mode. Each hotel has a name under the company domain and a Let's Encrypt certificate that renews automatically (§2.3). |
+| Internet | An installation requirement, on-premises too. On-premises tablets keep working over the local network during an outage. |
+| Image storage | The server's own disk, in the cloud too. Images are part of every backup. |
 | Architecture | Modular monolith with InterNACHI/Modular: core plus the `rooms`, `menu` and `ordering` modules. |
 | Device authentication | Laravel Sanctum, one revocable token per tablet. |
 | Tablet → backend | The backend URL is configured in the tablet app's settings. |
@@ -1260,21 +1337,25 @@ Editors that load `.env` into their terminals, such as VS Code with `python.term
 | Money | Integer minor units, using the `Money` helper. Currency from `APP_CURRENCY`. |
 | Time | Stored in UTC. Staff see `APP_DISPLAY_TIMEZONE`. The API returns ISO-8601 UTC. |
 | Menu structure | One menu per hotel, with items belonging to many categories. |
-| Menu language | Single language in the MVP. |
+| Menu language | Single language. A multi-language menu moved to Phase 4 (agreed 2026-12-15). |
 | Item states | Sold out (`is_available`) and archived (soft delete). Orderable means available, not archived, and in an active category. |
 | Ordering on/off | Pause/Resume ordering switch with an optional guest-facing message. |
+| Staff notifications | Written immediately, with no queue worker (§18.4 A, choice 1). |
 | Status workflow | §5.6: forward skips after confirmation, cancel from any non-terminal status, reject only while pending, reasons required. Other changes carry no text, so staff can process orders quickly (optional staff note dropped 2026-12-09). |
 | Order identifiers | `public_id` (ULID) in the API. Order number `#<id>` for people. |
 | Tablet order history | The room's orders from the last 24 hours. |
+| Offline tablet | The tablet caches the menu. Guests browse and fill the cart offline, and order once the connection returns, with changed prices shown (M8). |
 | Tablet order tracking | A timeline of the order's status changes with their times, from `status_history` in the order payload (§7.6). Only the status and the time are exposed (agreed 2026-12-09). |
 | Menu API | A single `GET /menu`, where every item appears once and categories carry ordered `item_ids`. |
 | Kitchens/outlets | One kitchen in the MVP. |
 | Variants/modifiers | Phase 3. |
 | Payment gateway | Not planned. |
-| Payment methods and preference | Phase 2 (cash, POS card and room charge are all possible). |
-| Idempotency keys | Phase 2 (§6.3). |
-| Hotel profile | Phase 2. |
-| Working hours | Phase 2. |
+| Payment methods and preference | Phase 4, moved from Phase 2 on 2026-12-15. Cash, POS card and room charge are all possible (§5.9). |
+| Idempotency keys | Phase 2, M8 (§6.3). |
+| Hotel profile | Phase 2, M11. The name and logo only. |
+| Charges | Phase 2, M12. Service charge, tax and delivery fee, with prices with or without tax, chosen per hotel (§6.2). |
+| Working hours | Phase 2, M13 (§5.8). Category hours, set on the category form, and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
+| Audit log | Phase 2, M14. Our own table and screen, no package. |
 | PMS integration | Phase 4. |
 
 ### 18.2 What changed from the initial plan
@@ -1299,35 +1380,58 @@ Editors that load `.env` into their terminals, such as VS Code with `python.term
 | Admin access | Panel allowed public registration | Admin-created accounts and `app:create-admin` | Anyone could self-register into the hotel admin. |
 | Naming | `category_menu_item`, `base_price`, `preparation_time` | `menu_category_menu_item`, `price`, `preparation_minutes` | Laravel conventions and explicit units. |
 
-### 18.3 Open questions
+### 18.3 To discuss later: the tablet app
 
-- Cloud-hosted or on-premises hosting for each hotel. This affects backups, HTTPS and updates.
-- Image storage for cloud deployments: the local public disk or object storage such as S3.
-- Should tablets keep showing a cached menu during internet outages? The MVP needs a connection.
-- Should order operators be able to mark items as sold out? Today only menu managers and administrators can.
-- Should guests be able to cancel from the tablet while an order is still `pending`?
-- Should item-level notes appear in the first Android UI? The API already supports them.
-- Tax, service charge and delivery fee rules, including rounding.
-- Which Android app versions are supported, and the API compatibility policy.
-- The backup, update and rollback procedure for each hotel installation.
+Questions about the Android app that nobody has decided yet. None of them blocks Phase 2.
 
-### 18.4 M5 choices to discuss
+- **App updates:** how a new app version reaches every tablet in a hotel, for example through a device-management service, a private Google Play listing, or the hotel's own server.
+- **Supported versions:** which app versions the API keeps supporting, and for how long. M9 shows the versions still installed.
+- **Item notes:** whether the first app version lets guests add a note to a single item. The API already supports it.
+- **Kiosk mode:** locking each tablet to the hotel's app, so guests cannot open Android's settings, change the backend URL or unpair the tablet.
 
-These choices were made while implementing M5 and are not agreed decisions yet. Each one works as built and is covered by tests. Fill in the **Decision** column (keep, or switch to the alternative), and move kept choices into §18.1.
+### 18.4 Phase 2 decisions
 
-| # | Choice made in M5 | Why | Alternative | Decision |
-| --- | --- | --- | --- | --- |
-| 1 | New-order notifications are written immediately, not queued. | Filament queues them by default, and `.env` uses the database queue, so nobody would be notified unless a queue worker runs at the hotel. §11.1 also says not to introduce a queue without a concrete need. | Keep Filament's queued delivery and run `php artisan queue:work` under a process supervisor at every hotel. | Open |
-| 2 | A notification failure never fails the guest's order (`rescue()` in the listener). | The order is already saved when the listener runs. A `500` would make the guest order again, and idempotency keys only arrive in Phase 2. | Queue the listener, so a failure is retried by the worker. This needs a worker (see 1). | Open |
-| 3 | Every status change opens a dialog, including forward steps such as Confirm. | A change cannot be undone, so the dialog is the confirmation. Since the staff note was dropped (2026-12-09), the forward-step dialog has no field and only confirms. | Forward steps change in one click, with no confirmation. Only Reject and Cancel open a dialog. | Open |
-| 4 | On the list, status actions sit in a **Status** menu on each row, so confirming takes three clicks (Status → Confirm → Confirm). | A confirmed order has up to five next statuses, which is too many buttons for a row. The order page shows them all as buttons. | Add one button per row for the usual next step (Confirm, Start preparing, Mark ready, Out for delivery, Mark delivered), and keep the menu for the rest. | Open |
-| 5 | The list shows the newest orders first, on every tab. | New orders appear at the top, where staff look after a notification. | Oldest first on the Active and Pending tabs (the order the kitchen works in), newest first on the history tabs. | Open |
-| 6 | **Resume ordering** keeps the pause message, and **Pause ordering** pre-fills it. | Most hotels pause each night with the same message, such as "Kitchen closed until 7 AM". Guests never see it while ordering is on. | Clear the message on resume, so each pause starts empty. | Open |
-| 7 | The Rooms screen learns that a room has orders from the database's refusal, not from a query. Delete stays clickable and explains the refusal afterwards. | The `rooms` module stays unaware of `ordering` (§4.3), and any future table that references rooms is covered too. | `rooms` defines a contract, the way `menu` does for the pause switch (§4.3), and `ordering` implements it. Delete is then disabled in advance, with a tooltip. | Open |
-| 8 | Notification recipients are found by loading all staff accounts and keeping those for which `canProcessOrders()` is true. | `canProcessOrders()` stays the only place that decides who handles orders, and a hotel has a handful of accounts. | A query scope on `User` that shares one role list with `canProcessOrders()`. | Open |
-| 9 | `AdminPanelProvider` registers the Rooms, Menu and Ordering plugins, and each module's provider registers its own plugin as well. The `OrderingPlugin` line in the panel provider was added during M5, next to the existing Rooms and Menu lines. | Registering twice is harmless, because Filament keys plugins by id. | Remove the direct registrations so modules register themselves (the rule in §4.3). Or drop `Panel::configureUsing()` from the modules, keep the list in the panel provider, and change §4.3. | Open |
-| 10 | The pending badge in the navigation does not refresh by itself. | Filament does not poll the sidebar. The bell (15 s) and the Orders list (10 s) already update by themselves. | Refresh the sidebar on every list poll. That costs one extra render every 10 s per open screen. | Open |
-| 11 | The order details page does not refresh by itself. | Staff open it briefly. A status button that has become invalid is refused with "Status not changed". | Poll the details page every 10 s, like the list. | Open |
+Agreed 2026-12-15.
+
+#### A. Phase 1 choices
+
+These choices were made while building the Orders screen and were never formally agreed. M7 applies the switches, and afterwards the kept choices move into §18.1.
+
+| # | Choice as built | Decision |
+| --- | --- | --- |
+| 1 | New-order notifications are written immediately, not queued. | **Keep.** Writing them takes a few milliseconds, and orders placed at the same moment write their own rows without conflict. A queue worker would be one more process at every hotel, and while it was stopped staff would hear of no new orders. |
+| 2 | A notification failure never fails the guest's order (`rescue()` in the listener). | **Keep.** The order is already saved when the listener runs, and an error would make the guest order again. |
+| 3 | Every status change opens a dialog, including forward steps such as Confirm. | **Switch** (M7). Forward steps change in one click. Mark delivered keeps a confirmation because it ends the order, and Reject and Cancel keep asking for the reason. |
+| 4 | On the list, status actions sit in a **Status** menu on each row, so confirming takes three clicks. | **Switch** (M7). Each row gets a button for the usual next step, with the other statuses in the menu. |
+| 5 | The list shows the newest orders first, on every tab. | **Switch** (M7). Oldest first on the Active and Pending tabs, newest first on the history tabs. |
+| 6 | **Resume ordering** keeps the pause message, and **Pause ordering** pre-fills it. | **Keep.** Most hotels pause each night with the same message. |
+| 7 | The Rooms screen learns that a room has orders from the database's refusal, not from a query. | **Keep.** `rooms` stays unaware of `ordering` (§4.3), and deleting a room is rare. |
+| 8 | Notification recipients are found by filtering all staff accounts with `canProcessOrders()`. | **Keep.** One place decides who handles orders, and a hotel has a handful of accounts. |
+| 9 | `AdminPanelProvider` registers the module plugins, and each module registers its own as well. | **Switch** (M7). Remove the direct registrations, so modules register themselves (§4.3). |
+| 10 | The pending badge in the navigation does not refresh by itself. | **Keep.** The bell, the Orders list and the sound alert (M9) cover new orders. |
+| 11 | The order details page does not refresh by itself. | **Keep.** An outdated status button is refused with "Status not changed". |
+
+#### B. Phase 2 questions
+
+| # | For | Question | Decision |
+| --- | --- | --- | --- |
+| 1 | Scope | Which milestones make up Phase 2? | M7–M14 as in §17.2. Unreliable connections (M8) and the installation package (M10) are new. Payments and the multi-language menu move to Phase 4. |
+| 2 | Scope | Do push notifications and more detailed staff roles move to Phase 4? | Yes. Polling plus the sound alert is enough at a hotel's scale. |
+| 3 | Scope | When does a pilot start? | At one hotel, after M10. Its feedback may reorder M11–M14. |
+| 4 | Hosting | Is HTTPS required on-premises too? | Yes, everywhere, with no HTTP mode. Internet is an installation requirement (§2.3). |
+| 5 | M7 | Can order operators mark items sold out? | Yes, with the sold-out switch only. |
+| 6 | M8 | Can guests cancel their own order while it is pending? | Yes. |
+| 7 | M8 | What does the tablet do without a connection? | It shows the cached menu, and the guest can fill the cart. Ordering waits for the connection, and changed prices are shown when it returns. |
+| 8 | M8 | Does the server check the price the guest saw? | Yes, through the optional `unit_price` on each line. |
+| 9 | M9 | Should the panel show a browser notification when its tab is in the background? | Optional, with low priority. |
+| 10 | M11 | Does the hotel profile hold more than the name and logo? | No, not until a screen needs more. |
+| 11 | M12 | Do prices include tax, and is tax charged on the service charge and the delivery fee? | Each hotel chooses, with three switches (§6.2). |
+| 12 | M12 | Does the cart get its totals from the server, or compute them itself? | From `POST /orders/preview`, so the rounding lives in one place. |
+| 13 | M13 | Should single items have hours too? | No. Categories cover breakfast and late-night menus. |
+| 14 | M13 | Are closed categories shown with their hours, or hidden? | Hidden, like inactive categories. |
+| 15 | M13 | How do staff set the hours: on the category form and a Kitchen hours page, or as named schedules on their own screen that categories pick from? | On the category form and a Kitchen hours page (§5.8). Hotels have one to three timed categories, so a shared schedule rarely saves work, and staff set the hours where they edit the category. |
+| 16 | M14 | Does the audit log use a package or our own table? | Our own table and screen. The packages record changes but bring no screen. How long entries are kept is decided when M14 starts. |
+| 17 | Phase 4 | Do menu translations use a package or our own small cast? | Decided when that work is planned: our own, unless a package's Filament forms are fully customizable. |
 
 ---
 
@@ -1345,20 +1449,3 @@ Use these principles when evaluating future design decisions:
 8. **Integrate through explicit boundaries.** External systems must not dictate the internal structure of the core ordering workflow.
 9. **Prefer a modular monolith until scale or operational needs justify another architecture.**
 10. **Let real hotel requirements drive the roadmap.** The product should be configurable without turning the MVP into an over-engineered platform.
-
----
-
-## 20. Current Product Baseline
-
-The immediate implementation target is intentionally small:
-
-- One Laravel installation and PostgreSQL database for one hotel.
-- One Filament admin panel with three staff roles.
-- Rooms with one paired tablet each, one-time pairing codes and revocable tokens.
-- One food menu with many-to-many categories, item images, prices, sold-out and archive states.
-- A guest cart with quantities and notes, and order submission from the room tablet.
-- Server-side pricing and atomic order persistence with snapshots.
-- Staff order management with a status workflow, reasons, history, notifications and a pause switch.
-- Delivery to the room associated with the authenticated tablet.
-
-Everything else in this document is an architectural principle, a future extension point or a later roadmap item. Keep this baseline visible during implementation, so optional future requirements do not delay the first working product.
