@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Ordering\Http\Controllers\Api\V1\CancelOrderController;
 use Modules\Ordering\Http\Controllers\Api\V1\OrderController;
 use Modules\Rooms\Http\Middleware\EnsureDeviceIsActive;
 
@@ -21,5 +22,9 @@ Route::middleware('api')
 
                 Route::get('/orders/{publicId}', [OrderController::class, 'show'])
                     ->name('orders.show');
+
+                // The guest cancels the room's order while it is still pending.
+                Route::post('/orders/{publicId}/cancel', CancelOrderController::class)
+                    ->name('orders.cancel');
             });
     });
