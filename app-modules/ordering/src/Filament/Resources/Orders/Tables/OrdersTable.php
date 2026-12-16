@@ -3,10 +3,8 @@
 namespace Modules\Ordering\Filament\Resources\Orders\Tables;
 
 use App\Support\Money;
-use Filament\Actions\ActionGroup;
 use Filament\Support\Enums\FontWeight;
 use Filament\Support\Enums\TextSize;
-use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -49,13 +47,7 @@ class OrdersTable
                     ->dateTimeTooltip()
                     ->sortable(),
             ])
-            ->defaultSort('created_at', 'desc')
             ->poll('10s')
-            ->recordActions([
-                ActionGroup::make(OrderStatusActions::all())
-                    ->label('Status')
-                    ->icon(Heroicon::OutlinedArrowPath)
-                    ->button(),
-            ]);
+            ->recordActions(OrderStatusActions::forListRow());
     }
 }

@@ -31,7 +31,8 @@ class MenuItemsTable
                     ->formatStateUsing(fn (int $state): string => Money::format($state))
                     ->sortable(),
                 ToggleColumn::make('is_available')
-                    ->label('Available'),
+                    ->label('Available')
+                    ->authorize('changeAvailability'),
             ])
             ->defaultSort('name')
             ->filters([

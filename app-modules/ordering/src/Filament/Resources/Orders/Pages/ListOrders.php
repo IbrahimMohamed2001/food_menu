@@ -4,6 +4,7 @@ namespace Modules\Ordering\Filament\Resources\Orders\Pages;
 
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\Ordering\Enums\OrderStatus;
 use Modules\Ordering\Filament\Resources\Orders\Actions\PauseOrderingAction;
@@ -14,7 +15,23 @@ use Modules\Ordering\Models\Order;
 
 class ListOrders extends ListRecords
 {
+    /**
+     * The tabs of the orders staff still work on. They list the oldest orders first, the order the kitchen works in.
+     */
+    private const array WORK_QUEUE_TABS = ['active', 'pending'];
+
     protected static string $resource = OrderResource::class;
+
+    /**
+     * Oldest first on the Active and Pending tabs, newest first on the history tabs.
+     */
+    public function table(Table $table): Table
+    {
+        return $table->defaultSort(
+            'created_at',
+            fn (): string => in_array($this->activeTab, self::WORK_QUEUE_TABS, true) ? 'asc' : 'desc',
+        );
+    }
 
     protected function getHeaderActions(): array
     {

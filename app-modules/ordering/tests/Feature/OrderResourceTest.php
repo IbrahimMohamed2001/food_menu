@@ -53,24 +53,100 @@ describe('order list', function () {
         expect(OrderResource::getNavigationBadge())->toBe('2');
     });
 
-    it('confirms a pending order from the list and records who did it', function () {
+    it('lists the oldest orders first on the Active and Pending tabs, and the newest first on the others', function (string $tab, OrderStatus $status, bool $isOldestFirst) {
+        $this->actingAs(User::factory()->orderOperator()->create());
+        $olderOrder = Order::factory()->withStatus($status)->create(['created_at' => '2026-12-16 08:00:00']);
+        $newerOrder = Order::factory()->withStatus($status)->create(['created_at' => '2026-12-16 08:05:00']);
+
+        $page = Livewire::test(ListOrders::class)->set('activeTab', $tab);
+
+        $page->assertCanSeeTableRecords($isOldestFirst ? [$olderOrder, $newerOrder] : [$newerOrder, $olderOrder], inOrder: true);
+    })->with([
+        'Active' => ['active', OrderStatus::Preparing, true],
+        'Pending' => ['pending', OrderStatus::Pending, true],
+        'Delivered' => ['delivered', OrderStatus::Delivered, false],
+        'Rejected/Cancelled' => ['rejected_cancelled', OrderStatus::Cancelled, false],
+        'All' => ['all', OrderStatus::Pending, false],
+    ]);
+
+    it('offers the usual next step as the row button and the other allowed statuses in the menu', function (OrderStatus $status, array $visibleActions) {
+        $this->actingAs(User::factory()->orderOperator()->create());
+        $order = Order::factory()->withStatus($status)->create();
+        $rowActions = [
+            'confirm', 'start_preparing', 'mark_ready', 'send_out', 'mark_delivered',
+            'skip_to_ready', 'skip_to_out_for_delivery', 'skip_to_delivered', 'reject', 'cancel_order',
+        ];
+
+        $page = Livewire::test(ListOrders::class)->set('activeTab', 'all');
+
+        foreach ($rowActions as $action) {
+            in_array($action, $visibleActions, true)
+                ? $page->assertActionVisible(TestAction::make($action)->table($order))
+                : $page->assertActionHidden(TestAction::make($action)->table($order));
+        }
+    })->with([
+        'pending' => [OrderStatus::Pending, ['confirm', 'reject', 'cancel_order']],
+        'confirmed' => [OrderStatus::Confirmed, ['start_preparing', 'skip_to_ready', 'skip_to_out_for_delivery', 'skip_to_delivered', 'cancel_order']],
+        'preparing' => [OrderStatus::Preparing, ['mark_ready', 'skip_to_out_for_delivery', 'skip_to_delivered', 'cancel_order']],
+        'ready' => [OrderStatus::Ready, ['send_out', 'skip_to_delivered', 'cancel_order']],
+        'out for delivery' => [OrderStatus::OutForDelivery, ['mark_delivered', 'cancel_order']],
+        'delivered' => [OrderStatus::Delivered, []],
+        'rejected' => [OrderStatus::Rejected, []],
+        'cancelled' => [OrderStatus::Cancelled, []],
+    ]);
+
+    it('moves an order forward in one click and records who did it', function (OrderStatus $from, string $action, OrderStatus $to) {
         $operator = User::factory()->orderOperator()->create();
         $this->actingAs($operator);
-        $order = Order::factory()->create();
+        $order = Order::factory()->withStatus($from)->create();
 
         Livewire::test(ListOrders::class)
-            ->callAction(TestAction::make('confirm')->table($order))
-            ->assertHasNoFormErrors()
-            ->assertNotified("Order #{$order->id} is now Confirmed");
+            ->mountAction(TestAction::make($action)->table($order))
+            ->assertActionNotMounted()
+            ->assertNotified("Order #{$order->id} is now {$to->getLabel()}");
 
-        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'confirmed', 'status_reason' => null]);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => $to->value, 'status_reason' => null]);
         $this->assertDatabaseHas('order_status_histories', [
             'order_id' => $order->id,
-            'old_status' => 'pending',
-            'new_status' => 'confirmed',
+            'old_status' => $from->value,
+            'new_status' => $to->value,
             'changed_by_user_id' => $operator->id,
             'note' => null,
         ]);
+    })->with([
+        'confirm' => [OrderStatus::Pending, 'confirm', OrderStatus::Confirmed],
+        'start preparing' => [OrderStatus::Confirmed, 'start_preparing', OrderStatus::Preparing],
+        'mark ready' => [OrderStatus::Preparing, 'mark_ready', OrderStatus::Ready],
+        'out for delivery' => [OrderStatus::Ready, 'send_out', OrderStatus::OutForDelivery],
+        'skip ahead from the menu' => [OrderStatus::Confirmed, 'skip_to_out_for_delivery', OrderStatus::OutForDelivery],
+    ]);
+
+    it('asks for confirmation before marking an order delivered', function () {
+        $this->actingAs(User::factory()->orderOperator()->create());
+        $order = Order::factory()->withStatus(OrderStatus::OutForDelivery)->create();
+
+        $page = Livewire::test(ListOrders::class)
+            ->mountAction(TestAction::make('mark_delivered')->table($order));
+
+        $page->assertActionMounted(TestAction::make('mark_delivered')->table($order));
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'out_for_delivery']);
+
+        $page->callMountedAction()
+            ->assertNotified("Order #{$order->id} is now Delivered");
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'delivered']);
+    });
+
+    it('does not move an order on when another staff member already took the step its button shows', function () {
+        $this->actingAs(User::factory()->orderOperator()->create());
+        $order = Order::factory()->create();
+        $page = Livewire::test(ListOrders::class);
+        $order->update(['status' => OrderStatus::Confirmed]);
+
+        $page->mountAction(TestAction::make('confirm')->table($order));
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'confirmed']);
+        $this->assertDatabaseEmpty('order_status_histories');
     });
 });
 

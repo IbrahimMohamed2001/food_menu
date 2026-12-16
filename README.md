@@ -70,7 +70,7 @@ Some editors load `.env` into their terminals, such as VS Code with `python.term
   | --- | --- | --- |
   | `admin@example.com` | Administrator | everything, including staff and rooms |
   | `menu@example.com` | Menu manager | categories and items |
-  | `orders@example.com` | Order operator | orders and the Pause ordering switch |
+  | `orders@example.com` | Order operator | orders, the Pause ordering switch, and the sold-out switch on the Items list |
 
 - **Rooms.** Twelve rooms on three floors. Room 105 is inactive. No tablet is paired.
 - **Menu.** Ten categories and 27 items with photos. Some items appear in two categories, three are sold out and one is archived. The Kids category is inactive. The data and photos are in `app-modules/menu/database/seeders/demo/`.
