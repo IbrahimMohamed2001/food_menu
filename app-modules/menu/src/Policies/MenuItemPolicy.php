@@ -5,6 +5,10 @@ namespace Modules\Menu\Policies;
 use App\Models\User;
 use Modules\Menu\Models\MenuItem;
 
+/**
+ * Menu managers and administrators manage the menu items. Order operators open the Items list
+ * only to mark items sold out and available again, because the kitchen notices shortages first.
+ */
 class MenuItemPolicy
 {
     /**
@@ -12,7 +16,7 @@ class MenuItemPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->canManageMenu();
+        return $user->canManageMenu() || $user->canProcessOrders();
     }
 
     /**
@@ -37,6 +41,14 @@ class MenuItemPolicy
     public function update(User $user, MenuItem $menuItem): bool
     {
         return $user->canManageMenu();
+    }
+
+    /**
+     * Determine whether the user can mark the item sold out or available again.
+     */
+    public function changeAvailability(User $user, MenuItem $menuItem): bool
+    {
+        return $user->canManageMenu() || $user->canProcessOrders();
     }
 
     /**

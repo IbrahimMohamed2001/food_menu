@@ -10,14 +10,45 @@ use Modules\Menu\Filament\Resources\MenuCategories\RelationManagers\ItemsRelatio
 use Modules\Menu\Filament\Resources\MenuItems\MenuItemResource;
 use Modules\Menu\Filament\Resources\MenuItems\Pages\CreateMenuItem;
 use Modules\Menu\Filament\Resources\MenuItems\Pages\EditMenuItem;
+use Modules\Menu\Filament\Resources\MenuItems\Pages\ListMenuItems;
 use Modules\Menu\Models\MenuCategory;
 use Modules\Menu\Models\MenuItem;
 
-it('returns 403 to order operators on both menu screens', function () {
+it('returns 403 to order operators on the categories screen and the item forms', function () {
+    $item = MenuItem::factory()->create();
     $this->actingAs(User::factory()->orderOperator()->create());
 
     $this->get(MenuCategoryResource::getUrl('index'))->assertForbidden();
-    $this->get(MenuItemResource::getUrl('index'))->assertForbidden();
+    $this->get(MenuItemResource::getUrl('create'))->assertForbidden();
+    $this->get(MenuItemResource::getUrl('edit', ['record' => $item]))->assertForbidden();
+});
+
+it('lets order operators open the items list', function () {
+    $this->actingAs(User::factory()->orderOperator()->create());
+
+    $this->get(MenuItemResource::getUrl('index'))->assertOk();
+});
+
+it('offers order operators no way to create, edit or archive items', function () {
+    $this->actingAs(User::factory()->orderOperator()->create());
+    $item = MenuItem::factory()->create();
+
+    $page = Livewire::test(ListMenuItems::class);
+
+    $page->assertCanSeeTableRecords([$item])
+        ->assertActionHidden('create')
+        ->assertActionHidden(TestAction::make('edit')->table($item))
+        ->assertActionHidden(TestAction::make('delete')->table($item));
+});
+
+it('lets order operators mark an item sold out from the items list', function () {
+    $this->actingAs(User::factory()->orderOperator()->create());
+    $item = MenuItem::factory()->create(['is_available' => true]);
+
+    Livewire::test(ListMenuItems::class)
+        ->call('updateTableColumnState', 'is_available', (string) $item->getKey(), false);
+
+    $this->assertDatabaseHas('menu_items', ['id' => $item->id, 'is_available' => false]);
 });
 
 it('lets menu managers and administrators open the menu screens', function (string $state) {
