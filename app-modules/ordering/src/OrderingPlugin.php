@@ -4,6 +4,10 @@ namespace Modules\Ordering;
 
 use Filament\Contracts\Plugin;
 use Filament\Panel;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Gate;
+use Modules\Ordering\Models\Order;
 
 class OrderingPlugin implements Plugin
 {
@@ -22,6 +26,14 @@ class OrderingPlugin implements Plugin
         $panel->discoverResources(
             in: __DIR__.'/Filament/Resources',
             for: 'Modules\\Ordering\\Filament\\Resources',
+        );
+
+        // The new-order sound, next to the notification bell on every page, for staff who handle orders.
+        $panel->renderHook(
+            PanelsRenderHook::USER_MENU_BEFORE,
+            fn (): string => Gate::allows('viewAny', Order::class)
+                ? Blade::render("@livewire('ordering.new-order-alert')")
+                : '',
         );
     }
 

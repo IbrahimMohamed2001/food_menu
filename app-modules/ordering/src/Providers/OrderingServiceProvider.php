@@ -9,7 +9,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Livewire\Livewire;
 use Modules\Menu\Contracts\ReportsOrderingStatus;
+use Modules\Ordering\Livewire\NewOrderAlert;
 use Modules\Ordering\Models\Order;
 use Modules\Ordering\OrderingPlugin;
 use Modules\Ordering\Policies\OrderPolicy;
@@ -38,5 +40,8 @@ class OrderingServiceProvider extends ServiceProvider
 
         Gate::policy(Order::class, OrderPolicy::class);
         Gate::define('pause-ordering', fn (User $user): bool => $user->canProcessOrders());
+
+        // Registered by name, because Livewire only finds unregistered class components in app/Livewire.
+        Livewire::addComponent(name: 'ordering.new-order-alert', class: NewOrderAlert::class);
     }
 }
