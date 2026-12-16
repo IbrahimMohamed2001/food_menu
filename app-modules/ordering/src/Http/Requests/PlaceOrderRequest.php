@@ -15,7 +15,8 @@ class PlaceOrderRequest extends FormRequest
     }
 
     /**
-     * Only these fields reach the order. Any room, price or total in the body is ignored.
+     * Only these fields reach the order. Any room, price or total in the body is ignored, except a
+     * line's unit_price: the price the guest saw, which PlaceOrder compares with the current one.
      *
      * @return array<string, mixed>
      */
@@ -26,6 +27,7 @@ class PlaceOrderRequest extends FormRequest
             'items.*.menu_item_id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:50'],
             'items.*.notes' => ['nullable', 'string', 'max:255'],
+            'items.*.unit_price' => ['nullable', 'integer', 'min:0'],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
     }
@@ -39,6 +41,7 @@ class PlaceOrderRequest extends FormRequest
             'items.*.menu_item_id' => 'item',
             'items.*.quantity' => 'quantity',
             'items.*.notes' => 'item note',
+            'items.*.unit_price' => 'price',
             'notes' => 'order note',
         ];
     }

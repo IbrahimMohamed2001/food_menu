@@ -139,7 +139,7 @@ describe('POST /api/v1/orders', function () {
             'room_id' => $otherRoom->id,
             'subtotal' => 1,
             'total' => 1,
-            'items' => [['menu_item_id' => $item->id, 'quantity' => 2, 'price' => 1, 'unit_price' => 1, 'line_total' => 1]],
+            'items' => [['menu_item_id' => $item->id, 'quantity' => 2, 'price' => 1, 'line_total' => 1]],
         ]);
 
         $response->assertCreated()->assertJsonPath('data.total.amount', 10000);
@@ -173,6 +173,37 @@ describe('POST /api/v1/orders', function () {
         'in no category' => fn (): int => MenuItem::factory()->create()->id,
         'unknown' => fn (): int => 999999,
     ]);
+
+    it('places the order when every price the guest saw is still the current one', function () {
+        $device = Device::factory()->create();
+        $item = orderableMenuItem(['price' => 6000]);
+
+        $response = $this->withToken(tabletToken($device))->postJson(route('api.v1.orders.store'), [
+            'items' => [['menu_item_id' => $item->id, 'quantity' => 2, 'unit_price' => 6000]],
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.total.amount', 12000);
+    });
+
+    it('returns 422 naming the line whose price changed since the guest saw it', function () {
+        $device = Device::factory()->create();
+        $dessertBox = orderableMenuItem(['price' => 12550]);
+        $fruitSalad = orderableMenuItem(['name' => 'Fruit Salad', 'price' => 6500]);
+        Event::fake([OrderPlaced::class]);
+
+        $response = $this->withToken(tabletToken($device))->postJson(route('api.v1.orders.store'), [
+            'items' => [
+                ['menu_item_id' => $dessertBox->id, 'quantity' => 1, 'unit_price' => 12550],
+                ['menu_item_id' => $fruitSalad->id, 'quantity' => 1, 'unit_price' => 6000],
+            ],
+        ]);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['items.1.unit_price' => "The price of Fruit Salad is now EGP\u{00A0}65.00."])
+            ->assertJsonMissingValidationErrors(['items.0.unit_price']);
+        $this->assertDatabaseEmpty('orders');
+        Event::assertNotDispatched(OrderPlaced::class);
+    });
 
     it('returns 422 with the pause message while ordering is paused', function (?string $pausedMessage, string $expectedMessage) {
         FoodOrderingSetting::current()->update(['is_enabled' => false, 'paused_message' => $pausedMessage]);
@@ -228,6 +259,10 @@ describe('POST /api/v1/orders', function () {
         'quantity above 50' => [
             ['items' => [['menu_item_id' => 1, 'quantity' => 51]]],
             'items.0.quantity', 'The quantity field must not be greater than 50.',
+        ],
+        'negative price' => [
+            ['items' => [['menu_item_id' => 1, 'quantity' => 1, 'unit_price' => -1]]],
+            'items.0.unit_price', 'The price field must be at least 0.',
         ],
         'item note over 255 characters' => [
             ['items' => [['menu_item_id' => 1, 'quantity' => 1, 'notes' => str_repeat('a', 256)]]],

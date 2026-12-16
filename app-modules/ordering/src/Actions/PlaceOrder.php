@@ -8,6 +8,7 @@ use Modules\Menu\Models\MenuItem;
 use Modules\Ordering\Enums\OrderStatus;
 use Modules\Ordering\Events\OrderPlaced;
 use Modules\Ordering\Exceptions\MenuItemsUnavailableException;
+use Modules\Ordering\Exceptions\MenuPricesChangedException;
 use Modules\Ordering\Exceptions\OrderingPausedException;
 use Modules\Ordering\Exceptions\RoomInactiveException;
 use Modules\Ordering\Models\FoodOrderingSetting;
@@ -18,16 +19,18 @@ use Modules\Rooms\Models\Device;
  * Places a guest order from a paired tablet.
  *
  * The room comes from the tablet and every price from the database; nothing the
- * tablet sends about rooms, prices or totals is used.
+ * tablet sends about rooms, prices or totals is used. A line may carry the unit_price
+ * the guest saw, and the order is refused when it is no longer the current price.
  */
 final class PlaceOrder
 {
     /**
-     * @param  array<int, array{menu_item_id: int|string, quantity: int|string, notes?: string|null}>  $lines
+     * @param  array<int, array{menu_item_id: int|string, quantity: int|string, notes?: string|null, unit_price?: int|string|null}>  $lines
      *
      * @throws OrderingPausedException
      * @throws RoomInactiveException
      * @throws MenuItemsUnavailableException
+     * @throws MenuPricesChangedException
      */
     public function execute(Device $device, array $lines, ?string $notes): Order
     {
@@ -59,6 +62,20 @@ final class PlaceOrder
 
         if ($unavailableLineIndexes !== []) {
             throw new MenuItemsUnavailableException($unavailableLineIndexes);
+        }
+
+        $changedPriceItemsByLine = [];
+
+        foreach ($lines as $lineIndex => $line) {
+            $menuItem = $menuItems->get((int) $line['menu_item_id']);
+
+            if (isset($line['unit_price']) && (int) $line['unit_price'] !== $menuItem->price) {
+                $changedPriceItemsByLine[$lineIndex] = $menuItem;
+            }
+        }
+
+        if ($changedPriceItemsByLine !== []) {
+            throw new MenuPricesChangedException($changedPriceItemsByLine);
         }
 
         $orderItems = array_map(function (array $line) use ($menuItems): array {
