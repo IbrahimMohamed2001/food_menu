@@ -19,17 +19,18 @@ class MenuServiceProvider extends ServiceProvider
     {
         // The ordering module overrides this binding with the real Pause ordering switch.
         $this->app->bindIf(ReportsOrderingStatus::class, AlwaysOpenOrderingStatus::class);
+
+        // In register(), not boot(): Filament builds the panels while its own provider boots, before this one.
+        Panel::configureUsing(function (Panel $panel): void {
+            if ($panel->getId() === 'admin') {
+                $panel->plugin(MenuPlugin::make());
+            }
+        });
     }
 
     public function boot(): void
     {
         Gate::policy(MenuCategory::class, MenuCategoryPolicy::class);
         Gate::policy(MenuItem::class, MenuItemPolicy::class);
-
-        Panel::configureUsing(function (Panel $panel) {
-            if ($panel->getId() === 'admin') {
-                $panel->plugin(MenuPlugin::make());
-            }
-        });
     }
 }

@@ -13,7 +13,15 @@ use Modules\Rooms\RoomsPlugin;
 
 class RoomsServiceProvider extends ServiceProvider
 {
-    public function register(): void {}
+    public function register(): void
+    {
+        // In register(), not boot(): Filament builds the panels while its own provider boots, before this one.
+        Panel::configureUsing(function (Panel $panel): void {
+            if ($panel->getId() === 'admin') {
+                $panel->plugin(RoomsPlugin::make());
+            }
+        });
+    }
 
     public function boot(): void
     {
@@ -21,11 +29,5 @@ class RoomsServiceProvider extends ServiceProvider
 
         // Registered by name, because Livewire only finds unregistered class components in app/Livewire.
         Livewire::addComponent(name: 'rooms.pairing-code-status', class: PairingCodeStatus::class);
-
-        Panel::configureUsing(function (Panel $panel) {
-            if ($panel->getId() === 'admin') {
-                $panel->plugin(RoomsPlugin::make());
-            }
-        });
     }
 }

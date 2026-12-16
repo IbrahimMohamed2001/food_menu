@@ -21,6 +21,13 @@ class OrderingServiceProvider extends ServiceProvider
     {
         // Replaces the menu module's always-open fallback with the real Pause ordering switch.
         $this->app->bind(ReportsOrderingStatus::class, DatabaseOrderingStatus::class);
+
+        // In register(), not boot(): Filament builds the panels while its own provider boots, before this one.
+        Panel::configureUsing(function (Panel $panel): void {
+            if ($panel->getId() === 'admin') {
+                $panel->plugin(OrderingPlugin::make());
+            }
+        });
     }
 
     public function boot(): void
@@ -31,11 +38,5 @@ class OrderingServiceProvider extends ServiceProvider
 
         Gate::policy(Order::class, OrderPolicy::class);
         Gate::define('pause-ordering', fn (User $user): bool => $user->canProcessOrders());
-
-        Panel::configureUsing(function (Panel $panel) {
-            if ($panel->getId() === 'admin') {
-                $panel->plugin(OrderingPlugin::make());
-            }
-        });
     }
 }
