@@ -1206,6 +1206,7 @@ This central service is not the hotel's food-ordering backend and is not require
 - Device pairing on a production-like installation.
 - HTTPS from a tablet on the hotel network, including while the internet is down (on-premises).
 - Menu photo links in `GET /menu` start with `https://` and the hotel's own name.
+- Through Caddy, `GET /menu` sends an `ETag`, and sending it back in `If-None-Match` gets `304 Not Modified` (§7.4). Compression can change or drop the `ETag`, which would quietly make every tablet download the whole menu on each check.
 - Installation on a Raspberry Pi (arm64) as well as on an amd64 server.
 - Backup and restore.
 - Upgrade from a previous release.
@@ -1297,7 +1298,7 @@ The order puts daily operation first. M7 settles Phase 1's loose ends on the Ord
 - **Updates:** pull the new version and restart. A backup is taken first, and the migrations run on start. PostgreSQL rolls back a failed migration, and going back to the previous version means restoring that backup.
 - **Installation checklist:** the requirements in §2.3 (internet, a static IP and the local name entry in the router), the hotel's DNS record, a Pi 5 with its clock battery where a Raspberry Pi is used, pairing the tablets, and a restore test.
 - **No queue worker** (§18.1, Staff notifications). One joins the package with the first slow or external job (Phase 4).
-- The deployment checks in §16 run against this package.
+- The deployment checks in §16 run against this package, including the menu's `304 Not Modified` through Caddy.
 
 #### Pilot
 
