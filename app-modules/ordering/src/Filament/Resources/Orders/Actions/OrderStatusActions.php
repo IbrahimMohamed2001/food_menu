@@ -4,6 +4,7 @@ namespace Modules\Ordering\Filament\Resources\Orders\Actions;
 
 use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
@@ -17,12 +18,14 @@ use Modules\Ordering\Models\Order;
 /**
  * Builds one Filament action per status an order can move to. Each action is only offered
  * while the workflow allows that change from the order's current status (PLAN.md §5.6).
- * Reject and cancel ask for the reason the guest sees; every other change only asks for confirmation.
+ *
+ * Steps forward change the status in one click. Mark delivered asks for confirmation, because it
+ * ends the order, and reject and cancel ask for the reason the guest sees.
  */
 final class OrderStatusActions
 {
     /**
-     * Actions for every status staff can move an order to, in workflow order.
+     * Actions for every status staff can move an order to, in workflow order: the buttons of the order page.
      *
      * @return list<Action>
      */
@@ -34,6 +37,41 @@ final class OrderStatusActions
         );
 
         return array_values(array_map(self::forStatus(...), $targetStatuses));
+    }
+
+    /**
+     * The actions of a row on the Orders list: a button for the order's usual next step, and beside it
+     * a menu with the other statuses the workflow allows, such as skipping ahead, rejecting or cancelling.
+     *
+     * A status can be the next step of one order and a skip ahead for another, and Filament needs a
+     * different name for each action of a table, so the skips ahead are named `skip_to_<status>`.
+     *
+     * @return list<Action|ActionGroup>
+     */
+    public static function forListRow(): array
+    {
+        $nextSteps = self::nextSteps();
+
+        $nextStepButtons = array_map(
+            fn (OrderStatus $status): Action => self::forStatus($status)
+                ->visible(fn (Order $record): bool => $record->status->nextStep() === $status)
+                ->button(),
+            $nextSteps,
+        );
+
+        $otherStatusActions = array_map(
+            fn (OrderStatus $status): Action => self::forStatus($status)
+                ->when(in_array($status, $nextSteps, true), fn (Action $action): Action => $action->name("skip_to_{$status->value}"))
+                ->visible(fn (Order $record): bool => $record->status->canTransitionTo($status) && $record->status->nextStep() !== $status),
+            self::otherStatuses(),
+        );
+
+        return [
+            ...$nextStepButtons,
+            ActionGroup::make($otherStatusActions)
+                ->label('Other statuses')
+                ->tooltip('Other statuses'),
+        ];
     }
 
     public static function forStatus(OrderStatus $status): Action
@@ -49,49 +87,98 @@ final class OrderStatusActions
             OrderStatus::Pending => throw new InvalidArgumentException('Orders never move back to pending.'),
         };
 
-        return Action::make($name)
+        $action = Action::make($name)
             ->label($label)
             ->icon($icon)
             ->color($color)
             ->authorize('changeStatus')
             ->visible(fn (Order $record): bool => $record->status->canTransitionTo($status))
+            ->action(function (Order $record, array $data, ChangeOrderStatus $changeOrderStatus) use ($status): void {
+                self::changeStatus($record, $status, $data['reason'] ?? null, $changeOrderStatus);
+            });
+
+        if (! $status->isFinal()) {
+            return $action;
+        }
+
+        $action
             ->modalHeading(fn (Order $record): string => "Order #{$record->id} · Room {$record->room->room_number}")
-            ->modalDescription($status->requiresReason()
-                ? "The status changes to {$status->getLabel()}. The guest sees your reason on the tablet."
-                : "The status changes to {$status->getLabel()}.")
-            ->modalSubmitActionLabel($label)
-            ->schema($status->requiresReason() ? [
+            ->modalSubmitActionLabel($label);
+
+        if (! $status->requiresReason()) {
+            return $action
+                ->requiresConfirmation()
+                ->modalIcon($icon)
+                ->modalIconColor($color)
+                ->modalDescription("The status changes to {$status->getLabel()}, which ends the order.");
+        }
+
+        return $action
+            ->modalDescription("The status changes to {$status->getLabel()}. The guest sees your reason on the tablet.")
+            ->schema([
                 Textarea::make('reason')
                     ->label('Reason for the guest')
                     ->required()
                     ->maxLength(255)
                     ->rows(2),
-            ] : null)
-            ->action(function (Order $record, array $data, ChangeOrderStatus $changeOrderStatus) use ($status): void {
-                /** @var User $staffMember */
-                $staffMember = Auth::user();
+            ]);
+    }
 
-                try {
-                    $changeOrderStatus->execute($record, $status, $staffMember, $data['reason'] ?? null);
-                } catch (InvalidStatusTransitionException) {
-                    // Another staff member changed the order after this page loaded.
-                    $record->refresh();
+    /**
+     * The statuses that can be an order's usual next step, in workflow order.
+     *
+     * @return list<OrderStatus>
+     */
+    private static function nextSteps(): array
+    {
+        return array_values(array_filter(array_map(
+            fn (OrderStatus $status): ?OrderStatus => $status->nextStep(),
+            OrderStatus::cases(),
+        )));
+    }
 
-                    Notification::make()
-                        ->title('Status not changed')
-                        ->body("Someone else updated order #{$record->id} first. It is now {$record->status->getLabel()}.")
-                        ->danger()
-                        ->send();
+    /**
+     * The statuses the workflow allows from at least one status where they are not the next step,
+     * in workflow order: the entries of the menu beside the next-step button.
+     *
+     * @return list<OrderStatus>
+     */
+    private static function otherStatuses(): array
+    {
+        return array_values(array_filter(
+            OrderStatus::cases(),
+            fn (OrderStatus $target): bool => array_any(
+                OrderStatus::cases(),
+                fn (OrderStatus $from): bool => $from->canTransitionTo($target) && $from->nextStep() !== $target,
+            ),
+        ));
+    }
 
-                    return;
-                }
+    private static function changeStatus(Order $order, OrderStatus $status, ?string $reason, ChangeOrderStatus $changeOrderStatus): void
+    {
+        /** @var User $staffMember */
+        $staffMember = Auth::user();
 
-                $record->refresh();
+        try {
+            $changeOrderStatus->execute($order, $status, $staffMember, $reason);
+        } catch (InvalidStatusTransitionException) {
+            // Another staff member changed the order after this page loaded.
+            $order->refresh();
 
-                Notification::make()
-                    ->title("Order #{$record->id} is now {$status->getLabel()}")
-                    ->success()
-                    ->send();
-            });
+            Notification::make()
+                ->title('Status not changed')
+                ->body("Someone else updated order #{$order->id} first. It is now {$order->status->getLabel()}.")
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $order->refresh();
+
+        Notification::make()
+            ->title("Order #{$order->id} is now {$status->getLabel()}")
+            ->success()
+            ->send();
     }
 }

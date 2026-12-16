@@ -51,8 +51,32 @@ enum OrderStatus: string implements HasColor, HasLabel
     {
         return array_values(array_filter(
             self::cases(),
-            fn (self $status): bool => $status->allowedTransitions() !== [],
+            fn (self $status): bool => ! $status->isFinal(),
         ));
+    }
+
+    /**
+     * Delivered, rejected and cancelled orders are finished: their status never changes again.
+     */
+    public function isFinal(): bool
+    {
+        return $this->allowedTransitions() === [];
+    }
+
+    /**
+     * The status that usually comes next, in the order the kitchen works. The Orders list offers it
+     * as a one-click button on each row. Final statuses have none.
+     */
+    public function nextStep(): ?self
+    {
+        return match ($this) {
+            self::Pending => self::Confirmed,
+            self::Confirmed => self::Preparing,
+            self::Preparing => self::Ready,
+            self::Ready => self::OutForDelivery,
+            self::OutForDelivery => self::Delivered,
+            self::Delivered, self::Rejected, self::Cancelled => null,
+        };
     }
 
     /**
