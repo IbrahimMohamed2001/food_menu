@@ -10,8 +10,12 @@ use Modules\Ordering\Enums\OrderStatus;
 
 /**
  * One entry in an order's audit trail. Entries are never updated, so there is no updated_at.
+ *
+ * A change records who made it: a staff member (changed_by_user_id) or the room's tablet
+ * (changed_by_device_id), as when a guest cancels a pending order. The entry created with
+ * the order has neither; the order itself records the tablet that placed it.
  */
-#[Fillable(['order_id', 'old_status', 'new_status', 'changed_by_user_id', 'note'])]
+#[Fillable(['order_id', 'old_status', 'new_status', 'changed_by_user_id', 'changed_by_device_id', 'note'])]
 class OrderStatusHistory extends Model
 {
     public const UPDATED_AT = null;

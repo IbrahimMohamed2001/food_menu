@@ -89,7 +89,7 @@ class OrderInfolist
                                     ->badge(),
                                 TextEntry::make('changed_by')
                                     ->state(fn (OrderStatusHistory $record): string => match (true) {
-                                        $record->old_status === null => 'Room tablet',
+                                        $record->old_status === null, $record->changed_by_device_id !== null => 'Room tablet',
                                         $record->changedByUser === null => 'Deleted staff account',
                                         default => $record->changedByUser->name,
                                     }),

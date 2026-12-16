@@ -10,6 +10,10 @@ Route::middleware('api')
     ->group(function () {
         Route::middleware(['auth:sanctum', EnsureDeviceIsActive::class, 'throttle:120,1'])
             ->group(function () {
-                Route::get('/menu', [MenuController::class, 'show'])->name('menu.show');
+                // The ETag lets a tablet check for changes cheaply: sending it back in If-None-Match
+                // gets an empty 304 while the menu is unchanged. no-cache makes every cache ask first.
+                Route::get('/menu', [MenuController::class, 'show'])
+                    ->middleware('cache.headers:private;no_cache;etag')
+                    ->name('menu.show');
             });
     });

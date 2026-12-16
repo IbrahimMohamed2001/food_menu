@@ -88,6 +88,39 @@ it('hides inactive categories, archived items and items only in inactive categor
         ->and(collect($response->json('data.items'))->firstWhere('id', $soldOut->id)['is_available'])->toBeFalse();
 });
 
+it('answers an unchanged menu with an empty 304 Not Modified when the tablet sends its ETag back', function () {
+    $token = menuToken();
+    MenuCategory::factory()->create()->items()->attach(MenuItem::factory()->create());
+    $etag = $this->withToken($token)->getJson(route('api.v1.menu.show'))
+        ->assertOk()
+        ->assertHeader('Cache-Control', 'no-cache, private')
+        ->headers->get('ETag');
+
+    $response = $this->withToken($token)
+        ->withHeaders(['If-None-Match' => $etag])
+        ->getJson(route('api.v1.menu.show'));
+
+    $response->assertNotModified()
+        ->assertHeader('ETag', $etag)
+        ->assertContent('');
+});
+
+it('sends the whole menu with a new ETag once something on it changed', function () {
+    $token = menuToken();
+    $item = MenuItem::factory()->create(['price' => 6000]);
+    MenuCategory::factory()->create()->items()->attach($item);
+    $oldEtag = $this->withToken($token)->getJson(route('api.v1.menu.show'))->headers->get('ETag');
+    $item->update(['price' => 6500]);
+
+    $response = $this->withToken($token)
+        ->withHeaders(['If-None-Match' => $oldEtag])
+        ->getJson(route('api.v1.menu.show'));
+
+    $response->assertOk()
+        ->assertJsonPath('data.items.0.price.amount', 6500);
+    expect($response->headers->get('ETag'))->not->toBeEmpty()->not->toBe($oldEtag);
+});
+
 it('requires a device token', function () {
     $this->getJson(route('api.v1.menu.show'))->assertUnauthorized();
 });
