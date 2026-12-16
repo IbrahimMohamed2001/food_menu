@@ -1,7 +1,7 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 as milestones M7–M14 (§17.2), with its decisions in §18.4. M7 and M8 finished 2026-12-16. Next: M9.
+**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 as milestones M7–M14 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16. Next: M10.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
@@ -10,6 +10,7 @@
 
 | Date | Change |
 | --- | --- |
+| 2026-12-16 | M9 (Staff alerts and tablet health) finished. The admin panel plays a sound for every new order (§9.3), and the Rooms screen shows each tablet as Online or Offline with its last contact and app version, which tablets report in `X-App-Version` (§5.3, §7.3, §9.1). |
 | 2026-12-16 | M8 (Unreliable connections) finished. `POST /orders` takes an `Idempotency-Key` and an optional `unit_price` per line, `GET /menu` answers `304 Not Modified` to its `ETag`, and the new `POST /orders/{id}/cancel` lets the guest cancel a pending order, with a notification for staff (§6.3, §7). The status history records the tablet that made a change (§5.5). |
 | 2026-12-16 | M7 (Phase 1 follow-ups) finished. The Orders list changes status in one click and lists the kitchen's queue oldest first (§9), modules register their own panel plugins (§4.3), photo links follow the tablet's address (§7.4), and order operators can mark items sold out (§8.2). The kept Phase 1 choices move to §18.1. |
 | 2026-12-15 | Phase 2 agreed (§17.2, §18.4). Every installation uses HTTPS, and internet is an installation requirement (§2.3). New milestones cover unreliable connections (M8) and an installation package (M10), and a pilot at one hotel follows M10. Payments and the multi-language menu move to Phase 4. Questions about the tablet app are listed for later (§18.3). |
@@ -338,7 +339,8 @@ The standard Laravel `notifications` table stores the admin panel's database not
 | `name` | string, nullable | Friendly name, e.g. "Room 305 tablet". |
 | `identifier` | string, nullable | App-generated installation ID. Informational only and not unique. |
 | `paired_at` | timestamp | When the pairing happened. |
-| `last_seen_at` | timestamp, nullable | Updated at most once a minute. |
+| `last_seen_at` | timestamp, nullable | The tablet's last contact: any authenticated request, updated at most once a minute. Online means within the last 15 minutes. |
+| `app_version` | string(50), nullable | The app version the tablet last reported in `X-App-Version` (M9). |
 | `revoked_at` | timestamp, nullable | Set when the tablet is unpaired or replaced. |
 | `created_at`, `updated_at` | timestamps | |
 
@@ -647,7 +649,7 @@ All endpoints are under `/api/v1`, exchange JSON, and expect `Accept: applicatio
 | Method | Path | Module | Auth | Rate limit | Purpose |
 | --- | --- | --- | --- | --- | --- |
 | `POST` | `/devices/pair` | rooms | none | 5/min per IP | Exchange a one-time pairing code for a device token. |
-| `GET` | `/devices/me` | rooms | device | 120/min | The tablet's name and room. |
+| `GET` | `/devices/me` | rooms | device | 120/min | The tablet's name and room. Also its heartbeat, every 5 minutes. |
 | `GET` | `/menu` | menu | device | 120/min | Ordering status, currency, categories and items. |
 | `POST` | `/orders` | ordering | device | 10/min per device | Place an order. |
 | `GET` | `/orders` | ordering | device | 120/min | The room's orders from the last 24 hours, newest first, 20 per page. |
@@ -691,6 +693,8 @@ The general `api` rate limiter, 120 requests a minute per device (or per IP befo
 ```
 
 `GET /api/v1/devices/me` returns the same `device` object.
+
+**Tablet health (M9):** the tablet calls `GET /devices/me` every 5 minutes as a heartbeat, so the Rooms screen can tell staff when it has gone offline (no contact for 15 minutes). Every authenticated request may send the app version in an `X-App-Version` header, such as `X-App-Version: 1.2.0`. The server keeps the latest value in `devices.app_version`, and ignores a blank header or one longer than 50 characters.
 
 ### 7.4 Menu
 
@@ -853,7 +857,6 @@ Every Phase 2 change is additive. Existing fields and endpoints keep their meani
 
 | Milestone | Change |
 | --- | --- |
-| M9 | Every request may send `X-App-Version`. The tablet calls `GET /devices/me` every 5 minutes as a heartbeat. |
 | M11 | `GET /hotel`, without a token, returns the hotel's name and logo URL. |
 | M12 | `/menu` gains `charges`. The new `POST /orders/preview` returns an order's totals without saving it. Order totals include the configured charges, and the order payload gains `prices_include_tax`, so the tablet shows the tax as added or as included. |
 | M13 | Closed categories, and items that are only in closed categories, are left out of `/menu`, as inactive ones are. Outside kitchen hours, `ordering.enabled` is `false` and `ordering.message` is the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with `items.N.menu_item_id`. |
@@ -916,7 +919,7 @@ Filament is the hotel-facing administration interface at `/admin`.
 | Orders | Orders | Administrator, Order operator | Live list, refreshed every 10 s. Tabs Active (the default), Pending, Delivered, Rejected/Cancelled and All, each with a count. Active and Pending list the oldest orders first, the order the kitchen works in, and the other tabs the newest first. Pending count badge in the navigation. Status actions (on each row a button for the usual next step and a menu with the other allowed statuses, buttons on the order page), an order details page, Pause/Resume ordering. |
 | Menu categories | Menu | Administrator, Menu manager | Create and edit categories, activate or deactivate them, reorder by drag-and-drop. Manage each category's items and their order. |
 | Menu items | Menu | Administrator, Menu manager. Order operator for the sold-out switch only. | Create and edit items with image, price, categories and preparation time. Sold-out toggle in the list. Archive and restore. Order operators see the list with the **Available** switch and nothing else. |
-| Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Tablet status and last activity. Pair tablet, Unpair tablet. **Pair tablet** opens a dialog with the code in large type, a Copy button (it reads "Copied" for 3 s, and also works over plain http), its expiry time, and a warning when the room already has a tablet. While the code waits to be used, the dialog checks every 3 s and switches to "Tablet paired", "expired", or "no longer works" (a newer code was issued). |
+| Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Each room's tablet as **Online** or **Offline** (no contact for 15 minutes, or none since pairing), with its last contact and app version, and a **Tablet** filter: Online, Offline or Not paired. Pair tablet, Unpair tablet. **Pair tablet** opens a dialog with the code in large type, a Copy button (it reads "Copied" for 3 s, and also works over plain http), its expiry time, and a warning when the room already has a tablet. While the code waits to be used, the dialog checks every 3 s and switches to "Tablet paired", "expired", or "no longer works" (a newer code was issued). |
 | Staff | Hotel | Administrator | Create and edit staff accounts and roles. |
 
 There is no separate Devices screen: tablet status lives on the Rooms screen. There is no separate Settings page either: the ordering pause lives on the Orders screen.
@@ -942,6 +945,8 @@ Every new order, and every order a guest cancels from the tablet, sends a databa
 - A guest's cancellation reads **Order #1042 cancelled by the guest**, with the same summary line and button, so the kitchen does not start on it (M8).
 - Notifications are written immediately rather than queued, so they arrive without a queue worker. Filament queues them by default.
 - A notification failure is logged, and the guest's order still succeeds (§11.1).
+- **Sound (M9):** a short two-tone chime plays for every new order, on whatever page administrators and order operators have open, even while the panel's tab is in the background. The `NewOrderAlert` Livewire component sits next to the bell and checks every 10 seconds. The last order it chimed for is kept in the staff member's session, so an order that arrives while they move to another page still chimes, and two open tabs chime only once. The chime is made with the Web Audio API, so there is no audio file.
+- Browsers play sound only after a click or key press on the page. Until then the panel shows an **Enable sound** button next to the bell, and clicking it plays the chime once as a test. Any other click or key press enables the sound too. Chrome keeps the sound enabled on pages opened by clicking a link, so the button usually shows once per tab, but blocks it again after a reload or a typed address, until the next click. A new order that arrives while the sound is blocked does not chime, and the button stays visible.
 - The navigation badge with the pending count refreshes only when staff move to another page. The bell and the Orders list poll by themselves. A dedicated Kitchen Display System can later provide a focused kitchen workflow without making the admin panel responsible for every operational need.
 
 ---
@@ -1135,7 +1140,7 @@ This central service is not the hotel's food-ordering backend and is not require
 - The menu endpoint uses two queries and eager-loads categories and items.
 - Order history is paginated (20 per page).
 - Indexes cover the frequent queries: room plus time for tablet history, status plus time for the staff screen.
-- Polling is moderate: the tablet checks an active order every 10–15 s, the Orders screen refreshes every 10 s and notifications every 15 s.
+- Polling is moderate: the tablet checks an active order every 10–15 s, the Orders screen and the new-order sound check every 10 s, notifications every 15 s, and each tablet sends a heartbeat every 5 minutes.
 - The menu sends an `ETag` (M8), so a tablet that checks for changes downloads the menu only when it has changed. Cache menu data on the server only once cache invalidation is clear. Avoid premature optimization.
 
 ### Maintainability
@@ -1182,11 +1187,11 @@ This central service is not the hotel's food-ordering backend and is not require
 | Area | Behavior covered |
 | --- | --- |
 | Core | `Money` conversion and formatting. Generic JSON 404 for the API. Panel access for every role, and no public registration. The staff policy matrix and the Staff screen, including self-protection. `app:create-admin`. |
-| Rooms | Pairing with valid, expired, used and unknown codes, and code normalization. A replacement tablet revokes the old token. The pairing rate limit. `/devices/me`. A revoked token gets 401, and a staff session cannot call the API. The Pair tablet dialog (the code, its expiry, the warning for a room that already has a tablet, and its live status) and Unpair. Deleting a room that has orders is refused with "deactivate it instead". |
+| Rooms | Pairing with valid, expired, used and unknown codes, and code normalization. A replacement tablet revokes the old token. The pairing rate limit. `/devices/me`. A revoked token gets 401, and a staff session cannot call the API. The Pair tablet dialog (the code, its expiry, the warning for a room that already has a tablet, and its live status) and Unpair. Deleting a room that has orders is refused with "deactivate it instead". The app version from `X-App-Version`, including blank and overlong headers. The 15-minute online rule, and the Rooms screen's tablet status, app version and Tablet filter. |
 | Menu | Payload shape, no duplicate items, and pivot order. Inactive categories and archived items are excluded, and sold-out items are flagged. Photo links follow the address of the request. The `ETag`, and `304 Not Modified` until the menu changes. Prices are stored in minor units. The item policy matrix and role restrictions, including the order operators' sold-out switch. The menu reports the pause switch. |
 | Ordering API | Room and prices come from the server even when the client sends them. Snapshots are stored and survive price changes. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping, and another room's order returns 404. `status_history`: its order, its fields, and where it appears. Idempotency keys: a retry returns the original order even after the menu changed, a key reused for another body or not a UUID is refused, keys belong to one tablet, and two attempts saved at the same moment place one order. The price the guest saw. Guest cancellation: pending only, `422` `status` otherwise, `404` outside the room's 24 hours. |
 | Status workflow | The full `OrderStatus` transition matrix (unit test). Required reasons and history rows. A stale copy of an order cannot bypass the transition check. A guest cancellation records the tablet, and loses to a staff confirmation saved first. |
-| Orders screen | Access per role, tabs and counts, oldest or newest first per tab, the pending badge, the next-step button and menu for every status, one-click steps, the Mark delivered confirmation, an outdated button that cannot move an order on, reasons for reject, the order page, and Pause and Resume with the guest message. New-order and guest-cancellation notifications: who gets them, what they say, and that a failed notification still places or cancels the order. A change from the tablet reads "Room tablet". |
+| Orders screen | Access per role, tabs and counts, oldest or newest first per tab, the pending badge, the next-step button and menu for every status, one-click steps, the Mark delivered confirmation, an outdated button that cannot move an order on, reasons for reject, the order page, and Pause and Resume with the guest message. New-order and guest-cancellation notifications: who gets them, what they say, and that a failed notification still places or cancels the order. A change from the tablet reads "Room tablet". The new-order sound: it chimes for an order that arrives after the panel opened, also across a page change, only once across two tabs, and is left out for menu managers. |
 | Demo data | Seeding is refused in production before it writes anything. Staff, rooms, the menu from the demo file and orders in every status are created as the README documents. |
 
 ### Android tests and manual checks
@@ -1287,6 +1292,13 @@ The order puts daily operation first. M7 settles Phase 1's loose ends on the Ord
 - **App versions in use:** the same column shows which app versions are still installed, which the app-version policy needs (§18.3).
 - **Optional, low priority** (§18.4 B): a browser notification when the panel's tab is in the background, from the same trigger as the sound.
 
+**Delivered 2026-12-16**, without the optional browser notification. Choices made on the way:
+
+- **The sound checks the orders itself:** a small Livewire component polls every 10 seconds with `.keep-alive`, which Livewire would otherwise slow down by 95% in a background tab. Browsers still slow down timers in a tab that has been hidden for a long time, so a background tab can chime up to a minute late.
+- **No audio file:** the chime is made with the Web Audio API. The browser's own state decides whether the **Enable sound** button shows, so it shows exactly while sound is blocked.
+- **Browser walkthrough** in headless Chrome with its real autoplay policy: the button shows on a page opened without a click, a real click enables the sound and plays the test chime, a new order chimes within 10 seconds, sound stays enabled on a page opened by clicking a link, and a reload blocks it again until the next click (§9.3). Firefox and Safari were not tested.
+- **Tablet contact:** `EnsureDeviceIsActive` records the contact and the app version in one write, at most once a minute unless the version changed. A tablet paired but never heard from since counts as offline.
+
 #### M10: Installation package
 
 **Why before the pilot:** every hotel, in the cloud or on-premises, should be installed, backed up and updated the same tested way, with HTTPS from the first day (§2.3).
@@ -1382,6 +1394,8 @@ What M12 delivers:
 | Staff notifications | Written immediately, with no queue worker. Writing them takes a few milliseconds, and orders placed at the same moment write their own rows without conflict. A queue worker would be one more process at every hotel, and while it was stopped staff would hear of no new orders (agreed 2026-12-15). |
 | Notification failures | Logged, and never fail the guest's order (`rescue()` in the listener): the order is already saved, and an error would make the guest order again (agreed 2026-12-15). |
 | Notification recipients | Every staff account for which `canProcessOrders()` is true, so one place decides who handles orders (agreed 2026-12-15). |
+| New-order sound | A chime for every new order on every panel page, for administrators and order operators, with an **Enable sound** button while the browser blocks sound (M9, §9.3). |
+| Tablet status | Online when the tablet made contact in the last 15 minutes, from a 5-minute heartbeat. The Rooms screen shows it with the last contact and the app version (M9). |
 | Orders screen | One click for each forward step, from a button for the usual next step on each row, with the other allowed statuses in a menu beside it. Mark delivered asks for confirmation, and reject and cancel ask for the reason. Active and Pending list the oldest first (M7, §9.2). |
 | Panel refresh | The pending badge and the order page do not refresh by themselves. The bell, the Orders list and the sound alert (M9) cover new orders, and an outdated status button does nothing (§9.2). Agreed 2026-12-15. |
 | Pause message | **Resume ordering** keeps the pause message and **Pause ordering** pre-fills it, because most hotels pause each night with the same message (agreed 2026-12-15). |

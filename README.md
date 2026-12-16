@@ -134,9 +134,9 @@ To avoid a red build, run `vendor/bin/pint --dirty` and `composer test` before p
 | Path | Contents |
 | --- | --- |
 | `app/` | Staff accounts and roles, the `Money` helper, the admin panel provider, `app:create-admin` |
-| `app-modules/rooms/` | Rooms, tablets and pairing codes; the `/devices` API; tablet authentication |
+| `app-modules/rooms/` | Rooms, tablets and pairing codes, tablet status and app versions; the `/devices` API; tablet authentication |
 | `app-modules/menu/` | Categories and items; the `/menu` API; the demo menu |
-| `app-modules/ordering/` | Orders, the status workflow, the Pause ordering switch, staff notifications; the `/orders` API |
+| `app-modules/ordering/` | Orders, the status workflow, the Pause ordering switch, staff notifications and the new-order sound; the `/orders` API |
 | `database/seeders/` | The demo seeding entry point and the demo staff |
 
 Each module has its own migrations, factories, seeders, routes and tests.
