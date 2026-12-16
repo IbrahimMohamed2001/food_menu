@@ -111,6 +111,32 @@ it('updates last_seen_at on authenticated requests', function () {
     expect($device->fresh()->last_seen_at)->not->toBeNull();
 });
 
+it('records the app version the tablet reports, even when it was seen less than a minute ago', function () {
+    $device = Device::factory()->create(['last_seen_at' => now(), 'app_version' => '1.0.0']);
+
+    $this->withToken($device->createToken('t')->plainTextToken)
+        ->withHeaders(['X-App-Version' => ' 1.1.0 '])
+        ->getJson(route('api.v1.devices.me'))
+        ->assertOk();
+
+    expect($device->fresh()->app_version)->toBe('1.1.0');
+});
+
+it('keeps the last app version when the tablet sends none, a blank one or one too long', function (array $headers) {
+    $device = Device::factory()->create(['app_version' => '1.0.0']);
+
+    $this->withToken($device->createToken('t')->plainTextToken)
+        ->withHeaders($headers)
+        ->getJson(route('api.v1.devices.me'))
+        ->assertOk();
+
+    expect($device->fresh()->app_version)->toBe('1.0.0');
+})->with([
+    'no header' => [[]],
+    'blank' => [['X-App-Version' => '   ']],
+    'over 50 characters' => [['X-App-Version' => str_repeat('9', 51)]],
+]);
+
 it('returns 401 on /devices/me when unauthenticated', function () {
     $this->getJson(route('api.v1.devices.me'))->assertUnauthorized();
 });
