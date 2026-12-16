@@ -6,7 +6,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Validator;
 use Modules\Ordering\Actions\PlaceOrder;
+use Modules\Ordering\Actions\PlaceOrderOnce;
 use Modules\Ordering\Exceptions\OrderNotPlacedException;
 use Modules\Ordering\Http\Requests\PlaceOrderRequest;
 use Modules\Ordering\Http\Resources\OrderResource;
@@ -37,16 +39,26 @@ class OrderController extends Controller
     /**
      * POST /api/v1/orders
      *
-     * Place an order for the tablet's room.
+     * Place an order for the tablet's room: 201 with the new order. With an Idempotency-Key that an
+     * earlier attempt already used, 200 with the order that attempt placed (PLAN.md §6.3).
      */
-    public function store(PlaceOrderRequest $request, PlaceOrder $placeOrder): JsonResponse
+    public function store(PlaceOrderRequest $request, PlaceOrder $placeOrder, PlaceOrderOnce $placeOrderOnce): JsonResponse
     {
+        $idempotencyKey = $this->idempotencyKey($request);
+
         try {
-            $order = $placeOrder->execute(
-                device: $request->user(),
-                lines: $request->validated('items'),
-                notes: $request->validated('notes'),
-            );
+            $order = $idempotencyKey === null
+                ? $placeOrder->execute(
+                    device: $request->user(),
+                    lines: $request->validated('items'),
+                    notes: $request->validated('notes'),
+                )
+                : $placeOrderOnce->execute(
+                    device: $request->user(),
+                    idempotencyKey: $idempotencyKey,
+                    lines: $request->validated('items'),
+                    notes: $request->validated('notes'),
+                );
         } catch (OrderNotPlacedException $exception) {
             return response()->json([
                 'message' => $exception->getMessage(),
@@ -56,7 +68,7 @@ class OrderController extends Controller
 
         return OrderResource::make($order->load(['items', 'room', 'statusHistories']))
             ->response()
-            ->setStatusCode(201);
+            ->setStatusCode($order->wasRecentlyCreated ? 201 : 200);
     }
 
     /**
@@ -74,6 +86,26 @@ class OrderController extends Controller
             ->firstOrFail();
 
         return OrderResource::make($order);
+    }
+
+    /**
+     * The optional Idempotency-Key header: one UUID per checkout, reused on every retry.
+     */
+    private function idempotencyKey(Request $request): ?string
+    {
+        $idempotencyKey = $request->header('Idempotency-Key');
+
+        if (blank($idempotencyKey)) {
+            return null;
+        }
+
+        Validator::make(
+            ['idempotency_key' => $idempotencyKey],
+            ['idempotency_key' => ['uuid']],
+            ['idempotency_key.uuid' => 'The Idempotency-Key header must be a UUID.'],
+        )->validate();
+
+        return $idempotencyKey;
     }
 
     private function tabletRoom(Request $request): Room
