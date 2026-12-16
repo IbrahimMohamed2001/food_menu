@@ -12,6 +12,7 @@ use Modules\Ordering\Filament\Resources\Orders\Pages\ViewOrder;
 use Modules\Ordering\Models\FoodOrderingSetting;
 use Modules\Ordering\Models\Order;
 use Modules\Ordering\Models\OrderItem;
+use Modules\Rooms\Models\Device;
 use Modules\Rooms\Models\Room;
 
 it('returns 403 to menu managers opening the Orders screen', function () {
@@ -182,6 +183,24 @@ describe('order details', function () {
             ->assertSee("EGP\u{00A0}125.50")
             ->assertSee("EGP\u{00A0}251.00")
             ->assertSeeInOrder(['Status history', 'Room tablet', 'Nour Hassan', 'The kitchen is closed']);
+    });
+
+    it('shows a change made from the room tablet as made by the room tablet', function () {
+        $this->actingAs(User::factory()->orderOperator()->create());
+        $device = Device::factory()->create();
+        $order = Order::factory()->for($device->room)->withStatus(OrderStatus::Cancelled)->create(['device_id' => $device->id]);
+        $order->statusHistories()->create(['old_status' => null, 'new_status' => OrderStatus::Pending]);
+        $order->statusHistories()->create([
+            'old_status' => OrderStatus::Pending,
+            'new_status' => OrderStatus::Cancelled,
+            'changed_by_device_id' => $device->id,
+        ]);
+
+        $response = $this->get(OrderResource::getUrl('view', ['record' => $order]));
+
+        $response->assertOk()
+            ->assertSeeInOrder(['Status history', 'Room tablet', 'Room tablet'])
+            ->assertDontSee('Deleted staff account');
     });
 
     it('offers only the statuses the workflow allows next', function () {
