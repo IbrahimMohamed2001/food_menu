@@ -42,6 +42,22 @@ it('lists an item once even when it belongs to several categories, in each categ
         ->assertJsonPath('data.categories.1.item_ids', [$salad->id, $box->id]);
 });
 
+it('links photos on the address the tablet used, not on APP_URL', function () {
+    config(['app.url' => 'http://localhost', 'filesystems.disks.public.url' => 'http://localhost/storage']);
+    $category = MenuCategory::factory()->create(['image' => 'menu-categories/desserts.webp']);
+    $withPhoto = MenuItem::factory()->create(['image' => 'menu-items/dessert-box.webp']);
+    $withoutPhoto = MenuItem::factory()->create(['image' => null]);
+    $category->items()->attach([$withPhoto->id => ['sort_order' => 1], $withoutPhoto->id => ['sort_order' => 2]]);
+
+    $response = $this->withToken(menuToken())
+        ->getJson('https://192.168.1.20'.route('api.v1.menu.show', absolute: false));
+
+    $response->assertOk()
+        ->assertJsonPath('data.categories.0.image_url', 'https://192.168.1.20/storage/menu-categories/desserts.webp')
+        ->assertJsonPath('data.items.0.image_url', 'https://192.168.1.20/storage/menu-items/dessert-box.webp')
+        ->assertJsonPath('data.items.1.image_url', null);
+});
+
 it('orders categories by sort_order', function () {
     $second = MenuCategory::factory()->create(['sort_order' => 2]);
     $first = MenuCategory::factory()->create(['sort_order' => 1]);
