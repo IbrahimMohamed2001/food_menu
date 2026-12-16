@@ -95,7 +95,7 @@ The seeder refuses to run when `APP_ENV=production`, even with `--force`. A hote
    curl http://localhost:8000/api/v1/menu -H 'Accept: application/json' -H 'Authorization: Bearer <token>'
    ```
 
-The endpoints are `GET /devices/me`, `GET /menu`, `GET /orders`, `POST /orders` and `GET /orders/{public_id}`, all under `/api/v1`. Their requests and responses are documented in [PLAN.md §7](PLAN.md#7-api-plan-v1).
+The endpoints are `GET /devices/me`, `GET /menu`, `GET /orders`, `POST /orders`, `GET /orders/{public_id}` and `POST /orders/{public_id}/cancel`, all under `/api/v1`. Their requests and responses are documented in [PLAN.md §7](PLAN.md#7-api-plan-v1).
 
 ## Tests
 

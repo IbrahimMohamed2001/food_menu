@@ -1,7 +1,7 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 as milestones M7–M14 (§17.2), with its decisions in §18.4. M7 finished 2026-12-16. Next: M8.
+**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 as milestones M7–M14 (§17.2), with its decisions in §18.4. M7 and M8 finished 2026-12-16. Next: M9.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
@@ -10,6 +10,7 @@
 
 | Date | Change |
 | --- | --- |
+| 2026-12-16 | M8 (Unreliable connections) finished. `POST /orders` takes an `Idempotency-Key` and an optional `unit_price` per line, `GET /menu` answers `304 Not Modified` to its `ETag`, and the new `POST /orders/{id}/cancel` lets the guest cancel a pending order, with a notification for staff (§6.3, §7). The status history records the tablet that made a change (§5.5). |
 | 2026-12-16 | M7 (Phase 1 follow-ups) finished. The Orders list changes status in one click and lists the kitchen's queue oldest first (§9), modules register their own panel plugins (§4.3), photo links follow the tablet's address (§7.4), and order operators can mark items sold out (§8.2). The kept Phase 1 choices move to §18.1. |
 | 2026-12-15 | Phase 2 agreed (§17.2, §18.4). Every installation uses HTTPS, and internet is an installation requirement (§2.3). New milestones cover unreliable connections (M8) and an installation package (M10), and a pilot at one hotel follows M10. Payments and the multi-language menu move to Phase 4. Questions about the tablet app are listed for later (§18.3). |
 | 2026-12-14 | Phase 1 complete. The milestone-by-milestone record is replaced by a summary of what Phase 1 delivered (§3), and Phase 2 is proposed as milestones M7–M14 (§17.2), with the decisions it needs (§18.4). Git history keeps the detail of each Phase 1 milestone. |
@@ -427,6 +428,8 @@ An item that only belongs to inactive categories is hidden and cannot be ordered
 | `public_id` | ULID, unique | Identifier used by the API. Orders are never looked up by `id`. |
 | `room_id` | FK `rooms`, **restrict on delete** | Room receiving the order. A room with orders cannot be deleted. |
 | `device_id` | FK `devices`, nullable, null on delete | Tablet that placed the order. |
+| `idempotency_key` | UUID, nullable | The checkout's `Idempotency-Key` header, when the tablet sent one (§6.3). |
+| `request_hash` | char(64), nullable | SHA-256 of the checkout's lines and note, to tell a retry from a different order with the same key. |
 | `status` | string(20), default `pending` | See §5.6. |
 | `status_reason` | string, nullable | Reason for rejection or cancellation, shown to the guest. |
 | `currency` | char(3) | Snapshot of `APP_CURRENCY`. |
@@ -438,7 +441,7 @@ An item that only belongs to inactive categories is hidden and cannot be ordered
 | `notes` | text, nullable | Order-level note, up to 500 characters. |
 | `created_at`, `updated_at` | timestamps | `created_at` is the time the order was placed. |
 
-Indexes: (`room_id`, `created_at`) for tablet history and (`status`, `created_at`) for the staff screen.
+Indexes: (`room_id`, `created_at`) for tablet history, (`status`, `created_at`) for the staff screen, and a unique (`device_id`, `idempotency_key`), so each tablet's key places one order.
 
 #### `order_items`
 
@@ -463,6 +466,7 @@ Indexes: (`room_id`, `created_at`) for tablet history and (`status`, `created_at
 | `old_status` | string, nullable | `null` for the first row, created with the order. |
 | `new_status` | string | |
 | `changed_by_user_id` | FK `users`, nullable, null on delete | Staff member who made the change. |
+| `changed_by_device_id` | FK `devices`, nullable, null on delete | Tablet that made the change: a guest cancelling their pending order (M8). The first row has neither: `orders.device_id` records the tablet that placed the order. |
 | `note` | string, nullable | The reason for reject or cancel. Empty for every other change. |
 | `created_at` | timestamp | When the change happened. |
 
@@ -491,11 +495,11 @@ delivered | rejected | cancelled → terminal
 * a reason is required and is shown to the guest
 ```
 
-- In the MVP only staff change statuses, and every change is written to `order_status_histories`.
+- Staff change statuses, and since M8 the guest can cancel their own order from the tablet while it is still `pending`, without a reason (`CancelOrderFromTablet`, §7.5). Every change is written to `order_status_histories`, with the staff member or the tablet that made it.
 - Confirmation is always explicit. After that, staff may skip intermediate steps, so a small hotel can go straight from Confirmed to Delivered.
 - Reject is only possible while the order is `pending`. Cancel is possible from any non-terminal status.
 - Only reject and cancel carry text: the reason the guest sees. Every other change carries none, so staff move an order on without typing anything. `ChangeOrderStatus` ignores a reason given for any other status.
-- Transitions are re-checked inside a database transaction with a row lock, so two staff members cannot apply conflicting changes at the same moment.
+- Transitions are re-checked inside a database transaction with a row lock, so two staff members, or a guest cancelling while staff confirm, cannot apply conflicting changes at the same moment.
 - `ChangeOrderStatus` implements these rules but does not check who is calling it. The Orders screen authorizes staff through `OrderPolicy::changeStatus` before calling it, and only offers the statuses `OrderStatus::canTransitionTo()` allows from the current one.
 
 ### 5.7 Future: variants and modifiers (Phase 3)
@@ -622,17 +626,15 @@ prices with tax:     tax_amount = round(taxable × tax_rate ÷ (1 + tax_rate))  
 
 ### 6.3 Duplicate submissions
 
-Idempotency keys are **planned for M8** (§17.2). Until then, a request retried after a network timeout could create a second order. The current mitigation:
+Hotel Wi-Fi drops, so a checkout can time out after the server has already saved the order. Idempotency keys (M8) make the retry safe:
 
-- The tablet disables Submit while the request is in flight and never retries `POST /orders` automatically. After a timeout it re-reads `GET /orders` before offering to submit again.
-- If a duplicate still reaches the kitchen, staff cancel it with a reason.
+- The tablet sends an `Idempotency-Key` header, one UUID per checkout, and reuses it on every retry of that checkout, automatic or by the guest pressing Order again. The header is optional, so older app versions keep working, and a key that is not a UUID gets `422` with the error key `idempotency_key`.
+- `orders` stores the key and a SHA-256 `request_hash` of the lines and the note, unique per tablet. Keys belong to the tablet that sent them.
+- A repeated key with the same body returns the order the first attempt placed, with `200` instead of `201`, even if the menu, a price or the pause switch has changed since. The same key with a different body returns `422` with the error key `idempotency_key`.
+- Two attempts with the same key that arrive at the same moment are caught by the unique index: the later one rolls back and answers with the order saved first.
+- `PlaceOrderOnce` implements this around `PlaceOrder`, which keeps the business rules, and saves the key in the order's own transaction.
 
-Planned design:
-
-- The tablet sends an `Idempotency-Key` header (one UUID per checkout, reused on every retry). The header is optional, so older app versions keep working.
-- `orders` stores `idempotency_key` and `request_hash`, unique per device.
-- A repeated key with the same body returns the original order (`200`). The same key with a different body returns `422` with the error key `idempotency_key`.
-- A concurrent duplicate is caught by the unique index and answered with the original order.
+Without a key, as from an older app version, a retry can still create a second order. Staff then cancel the duplicate with a reason.
 
 ---
 
@@ -650,6 +652,7 @@ All endpoints are under `/api/v1`, exchange JSON, and expect `Accept: applicatio
 | `POST` | `/orders` | ordering | device | 10/min per device | Place an order. |
 | `GET` | `/orders` | ordering | device | 120/min | The room's orders from the last 24 hours, newest first, 20 per page. |
 | `GET` | `/orders/{id}` | ordering | device | 120/min | One order by its `public_id`. |
+| `POST` | `/orders/{id}/cancel` | ordering | device | 120/min | Cancel the room's order while it is still pending (§7.5). |
 
 The general `api` rate limiter, 120 requests a minute per device (or per IP before authentication), applies to every endpoint.
 
@@ -731,6 +734,7 @@ The general `api` rate limiter, 120 requests a minute per device (or per IP befo
 - Sold-out items are included with `is_available: false`. Archived items and items only in inactive categories are omitted.
 - Every money value is `{ amount, currency, formatted }`, where `amount` is in minor units. In `formatted`, the space between the currency and the number is a non-breaking space (U+00A0).
 - Each `image_url` starts with the address the tablet used to reach the server, not with `APP_URL`, so the tablet loads the photos from the server it reached even when `APP_URL` is wrong (`App\Support\PublicFileUrl`). Behind a reverse proxy that terminates HTTPS, Laravel must trust the proxy's forwarded headers, or the links start with `http://`.
+- The response carries an `ETag` and `Cache-Control: no-cache, private`. A tablet that sends the `ETag` back in `If-None-Match` gets an empty `304 Not Modified` while nothing in the payload has changed, the ordering status and its message included, so it can check for changes often. The tablet keeps the last menu it loaded, with its images, and shows it while the server cannot be reached: guests browse and fill the cart, and ordering waits for the connection.
 
 ### 7.5 Placing an order
 
@@ -747,6 +751,17 @@ The general `api` rate limiter, 120 requests a minute per device (or per IP befo
 ```
 
 The response is `201 Created` with the order payload (§7.6).
+
+- **`Idempotency-Key` header** (optional, a UUID): one per checkout, reused on every retry. A retry gets `200 OK` with the order the first attempt placed (§6.3).
+- **`unit_price` on a line** (optional, minor units): the price the guest saw, such as `{ "menu_item_id": 20, "quantity": 1, "unit_price": 6000 }`. If the item's current price differs, the order is refused with `422` and the error key `items.N.unit_price`, whose message names the new price. The tablet then reloads the menu and shows the change, such as "Fruit Salad: EGP 60.00 → EGP 65.00". The server still prices every order itself.
+- When the connection returns, the tablet reloads the menu and compares it with the cart: it shows each changed price and removes items that are no longer available, telling the guest.
+
+#### Cancelling an order
+
+`POST /api/v1/orders/{id}/cancel`, with no body, cancels the room's order while it is still `pending`. The response is `200 OK` with the cancelled order payload (§7.6): `status` is `cancelled` and `status_reason` is `null`, because the guest gives no reason. Staff get a notification (§9.3).
+
+- Once the order is no longer pending, for example because staff confirmed it, the request is refused with `422` and the error key `status`: the guest has to call. A repeated cancel after a lost response gets the same `422`, so after any `422` the tablet reloads the order and shows its current status.
+- Orders from another room or older than 24 hours get `404`, as in `GET /orders/{id}`.
 
 ### 7.6 Order payload
 
@@ -804,9 +819,12 @@ Returned by `POST /orders` and `GET /orders/{id}`, and inside the paginated `GET
 Business-rule error keys:
 
 - `code`: invalid or expired pairing code.
+- `idempotency_key`: the `Idempotency-Key` header is not a UUID, or was already used for a different order.
 - `items.N.menu_item_id`: the item on line N is not orderable.
+- `items.N.unit_price`: the price the guest saw on line N is no longer the current price; the message names the new one.
 - `ordering`: ordering is paused; the message carries the pause text.
 - `room`: the room is inactive.
+- `status`: the order can no longer be cancelled from the tablet.
 
 For example:
 
@@ -835,7 +853,6 @@ Every Phase 2 change is additive. Existing fields and endpoints keep their meani
 
 | Milestone | Change |
 | --- | --- |
-| M8 | `POST /orders` accepts an optional `Idempotency-Key` header (§6.3). Each line may carry the `unit_price` the guest saw, in minor units, and a different current price is refused with `422` and the error key `items.N.unit_price`. `GET /menu` sends an `ETag` and answers `304 Not Modified` to a matching `If-None-Match`. The new `POST /orders/{id}/cancel` cancels the room's order while it is pending, and refuses with `422` and the error key `status` once it is not. |
 | M9 | Every request may send `X-App-Version`. The tablet calls `GET /devices/me` every 5 minutes as a heartbeat. |
 | M11 | `GET /hotel`, without a token, returns the hotel's name and logo URL. |
 | M12 | `/menu` gains `charges`. The new `POST /orders/preview` returns an order's totals without saving it. Order totals include the configured charges, and the order payload gains `prices_include_tax`, so the tablet shows the tax as added or as included. |
@@ -913,15 +930,16 @@ There is no separate Devices screen: tablet status lives on the Rooms screen. Th
 - Each row on the list has one button for the order's usual next step: **Confirm**, **Start preparing**, **Mark ready**, **Out for delivery** or **Mark delivered**. The menu beside it (⋮) holds the other statuses the workflow allows: skipping ahead, such as Out for delivery straight from Confirmed, **Reject** and **Cancel order**. The order page shows every allowed status as a button. Final orders have no status actions.
 - Forward steps change the status in one click. **Mark delivered** asks for confirmation, because it ends the order. Reject and cancel open a dialog that requires the reason for the guest (up to 255 characters).
 - If another staff member changed the order first, an outdated button does nothing: Filament checks again that the step is allowed, and the page then shows the order's current status and buttons. The order never moves on twice. Two changes at the same moment are settled by the row lock in `ChangeOrderStatus`, and the later one is refused with "Status not changed" and the order's current status.
-- The details page shows the room, the guest's note, items, totals and the full status history: who changed what, when, and the reason for a rejection or cancellation. The first history row reads "Room tablet". A row whose staff account was deleted reads "Deleted staff account". Tax, service charge and delivery fee are shown only when they are not zero.
+- The details page shows the room, the guest's note, items, totals and the full status history: who changed what, when, and the reason for a rejection or cancellation. The first history row, and a guest's cancellation, read "Room tablet". A row whose staff account was deleted reads "Deleted staff account". Tax, service charge and delivery fee are shown only when they are not zero.
 - While ordering is paused, the Orders screen says so under its title, including the message guests see. **Pause ordering** asks for an optional guest message (up to 255 characters) and pre-fills the last one, which **Resume ordering** keeps.
 - Times are shown in `APP_DISPLAY_TIMEZONE`.
 
 ### 9.3 Notifications
 
-Every new order sends a database notification to administrators and order operators. The bell in the panel checks for new ones every 15 seconds and links straight to the order.
+Every new order, and every order a guest cancels from the tablet, sends a database notification to administrators and order operators. The bell in the panel checks for new ones every 15 seconds and links straight to the order.
 
 - The notification reads **New order #1042**, then "Room 305 · 3 items · EGP 251.00", with a **View order** button that opens the order and marks the notification as read. The link is relative (`/admin/orders/1042`), so it works whichever host name staff use to reach the panel.
+- A guest's cancellation reads **Order #1042 cancelled by the guest**, with the same summary line and button, so the kitchen does not start on it (M8).
 - Notifications are written immediately rather than queued, so they arrive without a queue worker. Filament queues them by default.
 - A notification failure is logged, and the guest's order still succeeds (§11.1).
 - The navigation badge with the pending count refreshes only when staff move to another page. The bell and the Orders list poll by themselves. A dedicated Kitchen Display System can later provide a focused kitchen workflow without making the admin panel responsible for every operational need.
@@ -974,7 +992,7 @@ Laravel API  →  PlaceOrder action  →  database transaction
                                             +----> Future webhook
 ```
 
-`OrderPlaced` triggers one listener, `NotifyStaffOfNewOrder`, which sends the admin-panel notification. The event implements `ShouldDispatchAfterCommit`, and the listener runs synchronously after the order's transaction has committed, so an exception inside it would still reach the tablet as a `500` for an order that was saved, and the guest might order again. The listener therefore reports its own failures (`rescue()`) instead of throwing them. Any future listener on `OrderPlaced` needs the same protection, or must be queued. Do not introduce a queue, message broker or distributed event infrastructure without a concrete need. Laravel's database queue is already configured if asynchronous processing becomes useful. For now there is no queue worker (§18.1, Staff notifications), because a stopped worker would silently stop new-order notifications. A worker joins the installation package (M10) with the first slow or external job, such as webhooks or a PMS integration in Phase 4.
+`OrderPlaced` triggers one listener, `NotifyStaffOfNewOrder`, which sends the admin-panel notification. `OrderCancelledByGuest` (M8) works the same way, with `NotifyStaffOfGuestCancellation`. The event implements `ShouldDispatchAfterCommit`, and the listener runs synchronously after the order's transaction has committed, so an exception inside it would still reach the tablet as a `500` for an order that was saved, and the guest might order again. The listener therefore reports its own failures (`rescue()`) instead of throwing them. Any future listener on `OrderPlaced` needs the same protection, or must be queued. Do not introduce a queue, message broker or distributed event infrastructure without a concrete need. Laravel's database queue is already configured if asynchronous processing becomes useful. For now there is no queue worker (§18.1, Staff notifications), because a stopped worker would silently stop new-order notifications. A worker joins the installation package (M10) with the first slow or external job, such as webhooks or a PMS integration in Phase 4.
 
 ### 11.2 Integration adapters
 
@@ -1165,10 +1183,10 @@ This central service is not the hotel's food-ordering backend and is not require
 | --- | --- |
 | Core | `Money` conversion and formatting. Generic JSON 404 for the API. Panel access for every role, and no public registration. The staff policy matrix and the Staff screen, including self-protection. `app:create-admin`. |
 | Rooms | Pairing with valid, expired, used and unknown codes, and code normalization. A replacement tablet revokes the old token. The pairing rate limit. `/devices/me`. A revoked token gets 401, and a staff session cannot call the API. The Pair tablet dialog (the code, its expiry, the warning for a room that already has a tablet, and its live status) and Unpair. Deleting a room that has orders is refused with "deactivate it instead". |
-| Menu | Payload shape, no duplicate items, and pivot order. Inactive categories and archived items are excluded, and sold-out items are flagged. Photo links follow the address of the request. Prices are stored in minor units. The item policy matrix and role restrictions, including the order operators' sold-out switch. The menu reports the pause switch. |
-| Ordering API | Room and prices come from the server even when the client sends them. Snapshots are stored and survive price changes. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping, and another room's order returns 404. `status_history`: its order, its fields, and where it appears. |
-| Status workflow | The full `OrderStatus` transition matrix (unit test). Required reasons and history rows. A stale copy of an order cannot bypass the transition check. |
-| Orders screen | Access per role, tabs and counts, oldest or newest first per tab, the pending badge, the next-step button and menu for every status, one-click steps, the Mark delivered confirmation, an outdated button that cannot move an order on, reasons for reject, the order page, and Pause and Resume with the guest message. New-order notifications: who gets them, what they say, and that a failed notification still places the order. |
+| Menu | Payload shape, no duplicate items, and pivot order. Inactive categories and archived items are excluded, and sold-out items are flagged. Photo links follow the address of the request. The `ETag`, and `304 Not Modified` until the menu changes. Prices are stored in minor units. The item policy matrix and role restrictions, including the order operators' sold-out switch. The menu reports the pause switch. |
+| Ordering API | Room and prices come from the server even when the client sends them. Snapshots are stored and survive price changes. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping, and another room's order returns 404. `status_history`: its order, its fields, and where it appears. Idempotency keys: a retry returns the original order even after the menu changed, a key reused for another body or not a UUID is refused, keys belong to one tablet, and two attempts saved at the same moment place one order. The price the guest saw. Guest cancellation: pending only, `422` `status` otherwise, `404` outside the room's 24 hours. |
+| Status workflow | The full `OrderStatus` transition matrix (unit test). Required reasons and history rows. A stale copy of an order cannot bypass the transition check. A guest cancellation records the tablet, and loses to a staff confirmation saved first. |
+| Orders screen | Access per role, tabs and counts, oldest or newest first per tab, the pending badge, the next-step button and menu for every status, one-click steps, the Mark delivered confirmation, an outdated button that cannot move an order on, reasons for reject, the order page, and Pause and Resume with the guest message. New-order and guest-cancellation notifications: who gets them, what they say, and that a failed notification still places or cancels the order. A change from the tablet reads "Room tablet". |
 | Demo data | Seeding is refused in production before it writes anything. Staff, rooms, the menu from the demo file and orders in every status are created as the README documents. |
 
 ### Android tests and manual checks
@@ -1250,6 +1268,14 @@ The order puts daily operation first. M7 settles Phase 1's loose ends on the Ord
 - **Cached menu:** the tablet keeps the last menu it loaded, with its images, and shows it when the server cannot be reached. Guests can browse and fill the cart, but ordering waits for the connection, because only the server knows what is available now and at what price. `GET /menu` sends an `ETag`. A tablet that sends it back in `If-None-Match` gets an empty `304 Not Modified` while nothing has changed, so checking often costs almost nothing.
 - **Changed prices:** when the connection returns, the tablet reloads the menu and compares it with the cart. It shows each changed price, such as "Fruit Salad: EGP 60.00 → EGP 65.00", and removes items that are no longer available, telling the guest. A price can still change between that reload and pressing Order, so each line of `POST /orders` may carry the `unit_price` the guest saw. If the current price differs, the order is refused with the error key `items.N.unit_price`, and the tablet reloads the menu and shows the new price. The server still prices every order itself, and the field is optional, so older app versions keep working.
 - **Guest cancellation** (§18.4 B): `POST /orders/{id}/cancel` cancels the room's order while it is still pending. Once staff have confirmed it, the guest has to call. The status history records the change as "Room tablet", and staff get a notification in the bell, as for a new order: **Order #1042 cancelled by the guest**.
+
+**Delivered 2026-12-16** (backend; the cached menu and the cart comparison are the tablet app's part). Choices made on the way:
+
+- **Idempotency in its own action:** `PlaceOrderOnce` wraps `PlaceOrder` and saves the key in the order's transaction, so `PlaceOrder` keeps only the business rules (§6.3). The key must be a UUID.
+- **Guest cancellations carry no reason:** `status_reason` stays `null`, because the guest cancelled the order themselves.
+- **The history records the tablet:** a new `changed_by_device_id` column, because a row without a staff member would otherwise read "Deleted staff account" on the order page (§5.5).
+- **A repeated cancel gets `422`:** the contract stays as agreed, and the tablet reloads the order after any `422` to show its status (§7.5).
+- **`unit_price` now has a meaning:** a tablet that sent a wrong `unit_price` used to have it ignored, and now has its order refused. No released app version sends the field.
 
 #### M9: Staff alerts and tablet health
 
@@ -1360,17 +1386,17 @@ What M12 delivers:
 | Pause message | **Resume ordering** keeps the pause message and **Pause ordering** pre-fills it, because most hotels pause each night with the same message (agreed 2026-12-15). |
 | Rooms with orders | The Rooms screen learns that a room has orders from the database's refusal, not from a query, so `rooms` stays unaware of `ordering` (§4.3, agreed 2026-12-15). |
 | Sold-out switch | Order operators mark items sold out and available again from the Items list, and change nothing else in the menu (M7). |
-| Status workflow | §5.6: forward skips after confirmation, cancel from any non-terminal status, reject only while pending, reasons required. Other changes carry no text, so staff can process orders quickly (optional staff note dropped 2026-12-09). |
+| Status workflow | §5.6: forward skips after confirmation, cancel from any non-terminal status, reject only while pending, reasons required. The guest may cancel from the tablet while the order is pending, without a reason (M8). Other changes carry no text, so staff can process orders quickly (optional staff note dropped 2026-12-09). |
 | Order identifiers | `public_id` (ULID) in the API. Order number `#<id>` for people. |
 | Tablet order history | The room's orders from the last 24 hours. |
-| Offline tablet | The tablet caches the menu. Guests browse and fill the cart offline, and order once the connection returns, with changed prices shown (M8). |
+| Offline tablet | The tablet caches the menu. Guests browse and fill the cart offline, and order once the connection returns, with changed prices shown. `GET /menu` answers `304 Not Modified` to its `ETag`, and `POST /orders` refuses a price the guest saw that is no longer current (M8, §7.4, §7.5). |
 | Tablet order tracking | A timeline of the order's status changes with their times, from `status_history` in the order payload (§7.6). Only the status and the time are exposed (agreed 2026-12-09). |
 | Menu API | A single `GET /menu`, where every item appears once and categories carry ordered `item_ids`. |
 | Kitchens/outlets | One kitchen in the MVP. |
 | Variants/modifiers | Phase 3. |
 | Payment gateway | Not planned. |
 | Payment methods and preference | Phase 4, moved from Phase 2 on 2026-12-15. Cash, POS card and room charge are all possible (§5.9). |
-| Idempotency keys | Phase 2, M8 (§6.3). |
+| Idempotency keys | Delivered in M8: an optional `Idempotency-Key` header, one UUID per checkout, unique per tablet (§6.3). |
 | Hotel profile | Phase 2, M11. The name and logo only. |
 | Charges | Phase 2, M12. Service charge, tax and delivery fee, with prices with or without tax, chosen per hotel (§6.2). |
 | Working hours | Phase 2, M13 (§5.8). Category hours, set on the category form, and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
