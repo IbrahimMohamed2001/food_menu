@@ -32,6 +32,49 @@ it('lists rooms for administrators', function () {
         ->assertCanSeeTableRecords($rooms);
 });
 
+/**
+ * Three rooms: one whose tablet was seen 2 minutes ago, one whose tablet was last seen an hour ago,
+ * and one without a tablet.
+ *
+ * @return array{online: Room, offline: Room, notPaired: Room}
+ */
+function roomsByTabletStatus(): array
+{
+    $online = Room::factory()->create();
+    Device::factory()->for($online)->create(['last_seen_at' => now()->subMinutes(2), 'app_version' => '1.2.0']);
+    $offline = Room::factory()->create();
+    Device::factory()->for($offline)->create(['last_seen_at' => now()->subHour(), 'app_version' => '1.1.0']);
+
+    return ['online' => $online, 'offline' => $offline, 'notPaired' => Room::factory()->create()];
+}
+
+it('shows each room\'s tablet as online or offline, with its app version', function () {
+    $this->actingAs(User::factory()->admin()->create());
+    $rooms = roomsByTabletStatus();
+
+    $page = Livewire::test(ListRooms::class);
+
+    $page->assertTableColumnStateSet('tablet_status', 'Online', $rooms['online'])
+        ->assertTableColumnStateSet('tablet_status', 'Offline', $rooms['offline'])
+        ->assertTableColumnStateSet('tablet_status', null, $rooms['notPaired'])
+        ->assertTableColumnStateSet('activeDevice.app_version', '1.2.0', $rooms['online'])
+        ->assertTableColumnStateSet('activeDevice.app_version', '1.1.0', $rooms['offline']);
+});
+
+it('filters rooms by the state of their tablet', function (string $filter, string $listedRoom) {
+    $this->actingAs(User::factory()->admin()->create());
+    $rooms = roomsByTabletStatus();
+
+    $page = Livewire::test(ListRooms::class)->filterTable('tablet', $filter);
+
+    $page->assertCanSeeTableRecords([$rooms[$listedRoom]])
+        ->assertCanNotSeeTableRecords(array_values(array_diff_key($rooms, [$listedRoom => true])));
+})->with([
+    'online' => ['online', 'online'],
+    'offline' => ['offline', 'offline'],
+    'not paired' => ['not_paired', 'notPaired'],
+]);
+
 it('creates a room', function () {
     $this->actingAs(User::factory()->admin()->create());
 
