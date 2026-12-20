@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a546f275eac95b4e560aad60751f64f9",
+    "content-hash": "31e3d1ae06687e15fa28d3c3f81aa8b8",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -4273,6 +4273,41 @@
                 "source": "https://github.com/marc-mabe/php-enum/tree/v4.7.2"
             },
             "time": "2025-09-14T11:18:39+00:00"
+        },
+        {
+            "name": "modules/hotel",
+            "version": "1.0",
+            "dist": {
+                "type": "path",
+                "url": "app-modules/hotel",
+                "reference": "a29be7734bf250fe6c45f5358f146eb07cae47e6"
+            },
+            "require": {
+                "filament/filament": "^5.0"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Modules\\Hotel\\Providers\\HotelServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Modules\\Hotel\\": "src/",
+                    "Modules\\Hotel\\Tests\\": "tests/",
+                    "Modules\\Hotel\\Database\\Factories\\": "database/factories/",
+                    "Modules\\Hotel\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         },
         {
             "name": "modules/menu",
