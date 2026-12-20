@@ -1,7 +1,7 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16. Next: M10.
+**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, and M10 on 2026-12-20. Next: the pilot.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
@@ -10,6 +10,8 @@
 
 | Date | Change |
 | --- | --- |
+| 2026-12-20 | M10 (Installation package) finished. A hotel server runs the system from one Docker Compose setup with `./food-menu`: install, update and rollback, backup, restore, and import of a downloaded backup. Administrators manage the backups on a Backups page and get toast warnings, for the disk once it is 80% full with less than 10 GB free. A backup must leave 2 GB free. Release tags build, test and publish the images (§9, §16, §17.2). |
+| 2026-12-17 | M10 changed. HTTPS, with the hotel's name and its certificate, moves to Phase 4 until the company decides on a domain, and the pilot runs over plain HTTP until then (§2.3). Backups stay on the server: nightly, before every update and on demand. Administrators download and delete them from the panel, and are warned when a backup fails or the disk fills up. Encrypted backups move to Phase 4, and the usual on-premises server is a CM5 device (§17.2, §18.4 B). |
 | 2026-12-17 | Phase 2 extended. M11 gains staff preferences: each account chooses its alerts, including browser notifications that still work after a reload, from defaults set by administrators. The new M12 reminds staff of orders that stay too long in one status. Charges, working hours and reports become M13–M15 (§17.2, §18.4 B). |
 | 2026-12-16 | M9 (Staff alerts and tablet health) finished. The admin panel plays a sound for every new order (§9.3), and the Rooms screen shows each tablet as Online or Offline with its last contact and app version, which tablets report in `X-App-Version` (§5.3, §7.3, §9.1). |
 | 2026-12-16 | M8 (Unreliable connections) finished. `POST /orders` takes an `Idempotency-Key` and an optional `unit_price` per line, `GET /menu` answers `304 Not Modified` to its `ETag`, and the new `POST /orders/{id}/cancel` lets the guest cancel a pending order, with a notification for staff (§6.3, §7). The status history records the tablet that made a change (§5.5). |
@@ -72,28 +74,33 @@ A hotel installation serves one hotel only. The database therefore has no `hotel
 
 ### 2.2 How a tablet finds its hotel
 
-Because every hotel runs its own backend, the tablet app has a **backend URL setting**. The installer sets it once per tablet (for example `https://nile-hotel.<company-domain>`, §2.3), then pairs the tablet to a room with a one-time code (§3.2). The API never needs to know about other hotels.
+Because every hotel runs its own backend, the tablet app has a **backend URL setting**. The installer sets it once per tablet, then pairs the tablet to a room with a one-time code (§3.2). The API never needs to know about other hotels.
+
+The URL is the server's address on the hotel's network, such as `http://192.168.1.10`, until HTTPS arrives in Phase 4. It then becomes the hotel's name, such as `https://nile-hotel.<domain>`, and is changed on every tablet (§2.3).
 
 ### 2.3 Hosting
 
 Each hotel's contract decides where its installation runs:
 
 - **Cloud:** a cloud server, reached over the internet.
-- **On-premises:** a server, mini PC or Raspberry Pi on the hotel's network. Tablets and staff reach it over the local network.
+- **On-premises:** a server, mini PC or Raspberry Pi device on the hotel's network, usually a device built on the Raspberry Pi Compute Module 5 (CM5). Tablets and staff reach it over the local network.
 
 Both use the same installation package (M10, §17.2) and follow the same rules (agreed 2026-12-15):
 
 - **HTTPS everywhere, with no HTTP mode.** Staff passwords, tablet tokens and orders never travel unencrypted, on any network.
-- **A name for each hotel.** Each installation gets a name under the company's domain, such as `nile-hotel.<company-domain>`, and a trusted Let's Encrypt certificate that renews automatically. An on-premises server proves it owns its name through a DNS record (the DNS-01 challenge), so it never has to be reachable from the internet. The DNS credentials on each server can change only that hotel's record.
+- **A name for each hotel.** Each installation gets a name, such as `nile-hotel.<company-domain>`, and a trusted Let's Encrypt certificate that renews automatically. A trusted certificate needs a domain name, on-premises too: no certificate authority issues one for a local address such as `192.168.1.10`, which thousands of networks share. An on-premises server proves it owns its name through a DNS record (the DNS-01 challenge), so it never has to be reachable from the internet. The DNS credentials on each server can change only that hotel's record.
 - **Images** stay on the server's own disk, in the cloud too, and are part of every backup.
+- **Backups stay on the server**, with no cloud storage. Administrators download copies to keep elsewhere (M10, agreed 2026-12-17).
+
+**HTTPS moved to Phase 4** on 2026-12-17, together with the hotel's name and its certificate. The company has no domain for installations yet. It decides first whether to buy one domain for every installation or to use each hotel's own, and whether a cloud hotel runs the package on a rented server or uses a managed hosting platform that brings its own HTTPS (§18.4 B, question 27). Until HTTPS arrives, M10's package answers over plain HTTP at the server's address, only on-premises installations go live, and the pilot, which is on-premises, does not wait for HTTPS (questions 25 and 28).
 
 Installation requirements for an on-premises server:
 
-- **An internet connection**, for certificate renewal, offsite backups, updates and the clock. The system keeps working during an outage: tablets and staff reach the server over the local network, and a certificate lasts 90 days but renews after 60.
+- **An internet connection**, for updates and the clock, and for certificate renewal once HTTPS arrives. The system keeps working during an outage: tablets and staff reach the server over the local network, and a certificate lasts 90 days but renews after 60.
 - **A static IP address** on the hotel's network.
-- **A local name entry:** the hotel's router resolves the installation's name to that address. Without it, tablets cannot find the server while the internet is down, and some routers refuse public names that point to local addresses.
+- **A local name entry** (with HTTPS): the hotel's router resolves the installation's name to that address. Without it, tablets cannot find the server while the internet is down, and some routers refuse public names that point to local addresses.
 
-On a Raspberry Pi, a Pi 5 with its clock battery is recommended. It keeps the time through a power cut during an internet outage, while a Pi without one sets its clock from the internet when it starts. Correct time matters for HTTPS, order times and working hours.
+The usual on-premises server is a CM5 device with the module's built-in eMMC storage (agreed 2026-12-17). eMMC lasts far longer than an SD card under a database's constant writes, and the CM5 Lite, which has no built-in storage, is not used. The device needs its clock battery. It keeps the time through a power cut during an internet outage, while a device without one sets its clock from the internet when it starts. Correct time matters for HTTPS, order times, the nightly backup and working hours. The CM5 has an arm64 processor, so the package's images are built for arm64 as well as amd64.
 
 ### 2.4 Shared codebase, independent installations
 
@@ -211,7 +218,7 @@ Microservices are not recommended for the MVP. They would add deployment, commun
 
 | Module | Location | Responsibility | Delivery |
 | --- | --- | --- | --- |
-| Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin` | Phase 1 |
+| Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin`. Backups of the whole installation, since M10: they cover every module's data | Phase 1 |
 | Rooms | `app-modules/rooms` | Rooms, tablets (devices), pairing codes, device authentication, `/devices` API | Phase 1 |
 | Menu | `app-modules/menu` | Categories, items, availability, `/menu` API | Phase 1 |
 | Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, new-order notifications, `/orders` API | Phase 1 |
@@ -223,13 +230,23 @@ Microservices are not recommended for the MVP. They would add deployment, commun
 
 ```text
 app/                              core, shared by every module
-├─ Console/Commands/CreateAdminUser.php     php artisan app:create-admin
-├─ Enums/StaffRole.php                      Admin · MenuManager · OrderOperator
+├─ Actions/Backups/                         CreateBackup, RestoreBackup (M10)
+├─ Console/Commands/                        app:create-admin, app:backup, app:restore-backup, app:import-backup
+├─ Enums/                                   StaffRole · BackupTrigger · BackupStatus
+├─ Filament/Pages/Backups.php               "Backups" screen (administrators only)
 ├─ Filament/Resources/Users/                "Staff" screen (administrators only)
+├─ Http/                                    backup download, backup warnings
 ├─ Models/User.php                          role, panel access
 ├─ Policies/UserPolicy.php
 ├─ Providers/Filament/AdminPanelProvider.php
-└─ Support/Money.php                        integer minor units ⇄ decimals, formatting
+└─ Support/
+   ├─ Money.php                             integer minor units ⇄ decimals, formatting
+   └─ Backups/                              the backups disk, pg_dump and pg_restore, disk space, warnings
+deploy/                           the installation package (M10)
+├─ Dockerfile                               the application image
+├─ image/                                   its web server, PHP settings and start script
+├─ package/                                 compose.yaml, the food-menu command and the installation guide
+└─ tests/smoke-test.sh                      installs the package and runs the deployment checks
 app-modules/
 ├─ rooms/      Modules\Rooms
 ├─ menu/       Modules\Menu
@@ -862,7 +879,7 @@ Every Phase 2 change is additive. Existing fields and endpoints keep their meani
 | M13 | `/menu` gains `charges`. The new `POST /orders/preview` returns an order's totals without saving it. Order totals include the configured charges, and the order payload gains `prices_include_tax`, so the tablet shows the tax as added or as included. |
 | M14 | Closed categories, and items that are only in closed categories, are left out of `/menu`, as inactive ones are. Outside kitchen hours, `ordering.enabled` is `false` and `ordering.message` is the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with `items.N.menu_item_id`. |
 
-M10, M12 and M15 do not change the API. From M10, every installation answers only over HTTPS.
+M10, M12 and M15 do not change the API. HTTPS for every installation moved from M10 to Phase 4 (§2.3).
 
 ---
 
@@ -897,7 +914,7 @@ M10, M12 and M15 do not change the API. From M10, every installation answers onl
 
 ### 8.3 General security requirements
 
-- Serve every installation only over HTTPS, cloud and on-premises alike, with no HTTP mode (§2.3).
+- Serve every installation only over HTTPS, cloud and on-premises alike, with no HTTP mode (Phase 4, §2.3).
 - Validate (Form Requests) and authorize every API request.
 - Rate limit the API: 120 requests a minute in general, 5 a minute per IP for pairing, and 10 orders a minute per tablet.
 - Store secrets in `.env` or the hosting platform's secret store, and never commit `.env`.
@@ -922,8 +939,9 @@ Filament is the hotel-facing administration interface at `/admin`.
 | Menu items | Menu | Administrator, Menu manager. Order operator for the sold-out switch only. | Create and edit items with image, price, categories and preparation time. Sold-out toggle in the list. Archive and restore. Order operators see the list with the **Available** switch and nothing else. |
 | Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Each room's tablet as **Online** or **Offline** (no contact for 15 minutes, or none since pairing), with its last contact and app version, and a **Tablet** filter: Online, Offline or Not paired. Pair tablet, Unpair tablet. **Pair tablet** opens a dialog with the code in large type, a Copy button (it reads "Copied" for 3 s, and also works over plain http), its expiry time, and a warning when the room already has a tablet. While the code waits to be used, the dialog checks every 3 s and switches to "Tablet paired", "expired", or "no longer works" (a newer code was issued). |
 | Staff | Hotel | Administrator | Create and edit staff accounts and roles. |
+| Backups | Hotel | Administrator | The backups on the server, newest first: when each was taken, what took it (Nightly, Before an update or Manual), its status, size and, for a failure, the reason. How full the server's disk is. **Back up now**, **Download** (streamed from disk, named after the hotel and its local time, such as `nile-hotel-backup-2026-12-20-0300.zip`), **Delete** with confirmation, and **Delete selected**. The newest successful backup has no Delete and cannot be selected, so there is always one to restore (M10). |
 
-There is no separate Devices screen: tablet status lives on the Rooms screen. There is no separate Settings page either: the ordering pause lives on the Orders screen.
+There is no separate Devices screen: tablet status lives on the Rooms screen. There is no separate Settings page either: the ordering pause lives on the Orders screen. Restoring a backup is a command on the server, not a panel action, because the panel cannot safely replace its own database while it runs (M10).
 
 ### 9.2 Order screen
 
@@ -948,6 +966,7 @@ Every new order, and every order a guest cancels from the tablet, sends a databa
 - A notification failure is logged, and the guest's order still succeeds (§11.1).
 - **Sound (M9):** a short two-tone chime plays for every new order, on whatever page administrators and order operators have open, even while the panel's tab is in the background. The `NewOrderAlert` Livewire component sits next to the bell and checks every 10 seconds. The last order it chimed for is kept in the staff member's session, so an order that arrives while they move to another page still chimes, and two open tabs chime only once. The chime is made with the Web Audio API, so there is no audio file.
 - Browsers play sound only after a click or key press on the page. Until then the panel shows an **Enable sound** button next to the bell, and clicking it plays the chime once as a test. Any other click or key press enables the sound too. Chrome keeps the sound enabled on pages opened by clicking a link, so the button usually shows once per tab, but blocks it again after a reload or a typed address, until the next click. A new order that arrives while the sound is blocked does not chime, and the button stays visible.
+- **Backup warnings (M10):** administrators get a toast notification on the panel's pages when the nightly backup failed (with the reason), when it had not run an hour after its time, and when the server's disk is 80% full and has less than 10 GB free, so a large disk with room to spare does not warn. Each warning stays until it is closed, has an **Open Backups** button, and shows once per session. A new failure shows again. Only full page loads check, not Livewire's polls. An installation newer than the last nightly time is not warned that it missed it.
 - The navigation badge with the pending count refreshes only when staff move to another page. The bell and the Orders list poll by themselves. A dedicated Kitchen Display System can later provide a focused kitchen workflow without making the admin panel responsible for every operational need.
 
 ---
@@ -1073,6 +1092,9 @@ Nine milestones, M7 to M15, with a pilot at one hotel after M10. §17.2 describe
 - A multi-language menu (§5.10). Moved from Phase 2.
 - Push notifications to staff devices and tablets, replacing polling. Moved from Phase 2.
 - More detailed staff roles, once a hotel's workflow needs them. Moved from Phase 2.
+- HTTPS for every installation, with a name for each hotel and a trusted certificate that renews automatically (§2.3). Moved from Phase 2 (M10) on 2026-12-17, until the company decides on a domain (§18.4 B, question 27). Installations, the pilot included, run over plain HTTP until then, and only on-premises (question 28).
+- Browser notifications for staff, a personal preference (§17.2, M11). Moved from Phase 2 (M11), because they need HTTPS.
+- Encrypted backup files. Moved from Phase 2 (M10), which keeps unencrypted backups on the server.
 
 ### Phase 5: Advanced guest and business features
 
@@ -1135,7 +1157,7 @@ This central service is not the hotel's food-ordering backend and is not require
 - PostgreSQL's transactional migrations make a failed upgrade roll back cleanly at each hotel.
 - On PostgreSQL a failed statement aborts the surrounding transaction. Code that catches a database error and carries on runs that statement in its own `DB::transaction()`, which is a savepoint when a transaction is open. The room delete refusal and the new-order notification do this.
 - Errors are logged with useful context and without secrets.
-- Every installation backs up its database and images nightly, on the server and offsite, with a documented and tested restore (M10).
+- Every installation backs up its database and images on the server every night, before every update and when an administrator asks, with a documented and tested restore (M10). Backups never leave the server, except copies that administrators download. Encrypted backups come in Phase 4.
 
 ### Performance
 
@@ -1166,6 +1188,7 @@ This central service is not the hotel's food-ordering backend and is not require
 - Record application errors and important order events (status history).
 - Track device `last_seen_at`.
 - Monitor queue failures once queues are used.
+- Warn administrators when the nightly backup fails or does not run, and when the server's disk fills up (M10).
 - Define log retention and privacy practices.
 - Document installation, update, backup and restore procedures (M10).
 
@@ -1195,6 +1218,7 @@ This central service is not the hotel's food-ordering backend and is not require
 | Status workflow | The full `OrderStatus` transition matrix (unit test). Required reasons and history rows. A stale copy of an order cannot bypass the transition check. A guest cancellation records the tablet, and loses to a staff confirmation saved first. |
 | Orders screen | Access per role, tabs and counts, oldest or newest first per tab, the pending badge, the next-step button and menu for every status, one-click steps, the Mark delivered confirmation, an outdated button that cannot move an order on, reasons for reject, the order page, and Pause and Resume with the guest message. New-order and guest-cancellation notifications: who gets them, what they say, and that a failed notification still places or cancels the order. A change from the tablet reads "Room tablet". The new-order sound: it chimes for an order that arrives after the panel opened, also across a page change, only once across two tabs, and is left out for menu managers. |
 | Demo data | Seeding is refused in production before it writes anything. Staff, rooms, the menu from the demo file and orders in every status are created as the README documents. |
+| Backups (M10) | A backup holds the dump and the images, and the cache tables only empty, so a restore brings back no lock. A failed copy is recorded and reported, and a backup that would leave less than 2 GB free is skipped, whatever the disk's size. A second backup cannot start while one runs. Restoring replaces the database and the images, and a failed database restore leaves the images as they were. Backup IDs from links and selections are checked, so a crafted ID reaches no other file. The newest successful backup cannot be deleted. The nightly schedule in the hotel's time zone. The commands to back up, restore with confirmation and import a downloaded backup. The Backups page: access, Back up now, Delete, and Delete selected keeping the newest. The download for administrators only. The warnings: a failed or missing nightly backup, the hour of grace, a new installation, and the disk once it is 80% full with less than 10 GB free, shown once per session to administrators only. |
 
 ### Android tests and manual checks
 
@@ -1209,14 +1233,16 @@ This central service is not the hotel's food-ordering backend and is not require
 
 ### Deployment checks
 
-- Fresh installation and migrations on PostgreSQL.
-- Device pairing on a production-like installation.
-- HTTPS from a tablet on the hotel network, including while the internet is down (on-premises).
-- Menu photo links in `GET /menu` start with `https://` and the hotel's own name.
-- Through Caddy, `GET /menu` sends an `ETag`, and sending it back in `If-None-Match` gets `304 Not Modified` (§7.4). Compression can change or drop the `ETag`, which would quietly make every tablet download the whole menu on each check.
-- Installation on a Raspberry Pi (arm64) as well as on an amd64 server.
-- Backup and restore.
-- Upgrade from a previous release.
+`deploy/tests/smoke-test.sh` runs the checks marked ✓ against a real installation from an image, and the release workflow runs it before publishing (M10). The others are manual.
+
+- ✓ Fresh installation and migrations on PostgreSQL.
+- ✓ Device pairing on a production-like installation.
+- HTTPS from a tablet on the hotel network, including while the internet is down (on-premises, Phase 4).
+- Menu photo links in `GET /menu` start with `https://` and the hotel's own name (Phase 4).
+- ✓ Through the package's web server, `GET /menu` sends an `ETag`, and sending it back in `If-None-Match` gets `304 Not Modified` (§7.4). Compression can change or drop the `ETag`, which would quietly make every tablet download the whole menu on each check.
+- Installation on a CM5 device (arm64) as well as on an amd64 server. The release test in CI runs on amd64 only, so the first arm64 run is on a real device (M10).
+- ✓ Backup and restore, and a backup right after a restore.
+- ✓ Upgrade from a previous release, and the rollback.
 - API compatibility with the installed Android version.
 
 ---
@@ -1236,16 +1262,16 @@ Milestone numbers continue from Phase 1 (M0–M6), so each milestone name stays 
 
 ### 17.2 Phase 2 milestones (agreed 2026-12-15)
 
-The order puts daily operation first. M7 settles Phase 1's loose ends on the Orders screen, M8 copes with hotel Wi-Fi that drops, and M9 makes sure no order and no offline tablet goes unnoticed. M10 packages the system so a hotel can run it, in the cloud or on-premises, and a pilot at one hotel starts right after. What that hotel asks for may reorder M11–M15 (§19, principle 10). M11 gives later settings and each account's preferences their home, M12 reminds staff of orders that wait too long, M13 makes totals include the charges, M14 replaces the nightly pause, and reports come last because revenue figures need the charges. Every API change is additive (§7.9), so tablets on an older app version keep working.
+The order puts daily operation first. M7 settles Phase 1's loose ends on the Orders screen, M8 copes with hotel Wi-Fi that drops, and M9 makes sure no order and no offline tablet goes unnoticed. M10 packages the system so a hotel can install, update and back it up, and a pilot at one hotel follows. HTTPS moved from M10 to Phase 4 until the company decides on a domain, and the pilot runs over plain HTTP until then (§2.3). What that hotel asks for may reorder M11–M15 (§19, principle 10). M11 gives later settings and each account's preferences their home, M12 reminds staff of orders that wait too long, M13 makes totals include the charges, M14 replaces the nightly pause, and reports come last because revenue figures need the charges. Every API change is additive (§7.9), so tablets on an older app version keep working.
 
 | # | Milestone | What it delivers | Needs |
 | --- | --- | --- | --- |
 | M7 | Phase 1 follow-ups | The decided Phase 1 choices, image links that follow the tablet's address, the sold-out switch for order operators, and a browser walkthrough. | — |
 | M8 | Unreliable connections | Idempotency keys, a cached menu with a cart that survives outages, a price check when ordering, and guest cancellation of a pending order. | — |
 | M9 | Staff alerts and tablet health | A sound for every new order. Online and offline tablets, with their app versions. | — |
-| M10 | Installation package | One Docker Compose setup for the cloud and on-premises, with HTTPS, nightly backups and updates. | — |
+| M10 | Installation package | One Docker Compose setup with install and update commands, and backups on the server that administrators manage from a Backups page. | — |
 | — | Pilot | One hotel runs the system with real guests and staff. | M10 |
-| M11 | Hotel profile, settings and staff preferences | The hotel's name and logo on the tablet and in the panel. A Settings group for later milestones. Each account's alert preferences, with browser notifications, from defaults set by administrators. | — |
+| M11 | Hotel profile, settings and staff preferences | The hotel's name and logo on the tablet and in the panel. A Settings group for later milestones, starting with the backup settings: the nightly backup time and the disk warning levels. Each account's alert preferences, from defaults set by administrators. | — |
 | M12 | Order reminders | Reminders for orders that stay too long in one status, and a Late badge on the Orders list. | M11 |
 | M13 | Service charge, tax and delivery fee | Configured charges, with prices with or without tax, rate snapshots on orders and exact totals in the cart. | M11 |
 | M14 | Working hours | Category hours, such as a breakfast menu, and kitchen hours. | M11 |
@@ -1267,7 +1293,7 @@ The order puts daily operation first. M7 settles Phase 1's loose ends on the Ord
 
 - **The modules' own plugin registrations had never worked.** Filament builds the panels while its own service provider boots, before the modules boot, so a `Panel::configureUsing()` call in a module's `boot()` came too late, and only the registrations in `AdminPanelProvider` took effect. The call moved to each module's `register()`, as Filament's documentation for modular apps does (§4.3).
 - **Browser walkthrough** in headless Chrome, with the demo data in a separate database: the Orders list as an order operator (next-step buttons, the menu, one-click Confirm, the Mark delivered confirmation, the reason dialog, the order of the tabs), the order page as an administrator, the Items list as an order operator (the switch only, and 403 on the item form and on Categories) and as a menu manager, Rooms with Pair tablet through to "Tablet paired", and the menu's photo links requested on two different addresses. It found one difference from this plan: an outdated status button does nothing rather than showing "Status not changed". §9.2 now describes that.
-- **Photo links behind a proxy:** the links use the scheme and host Laravel sees, so the installation package (M10) has to make Laravel trust Caddy's forwarded headers (§7.4).
+- **Photo links behind a proxy:** the links use the scheme and host Laravel sees, so a web server that ends HTTPS in front of the application has to be trusted for its forwarded headers (§7.4). This moved with HTTPS to Phase 4.
 
 #### M8: Unreliable connections
 
@@ -1304,20 +1330,44 @@ The order puts daily operation first. M7 settles Phase 1's loose ends on the Ord
 
 #### M10: Installation package
 
-**Why before the pilot:** every hotel, in the cloud or on-premises, should be installed, backed up and updated the same tested way, with HTTPS from the first day (§2.3).
+**Why before the pilot:** every hotel, in the cloud or on-premises, should be installed, updated and backed up the same tested way (§2.3).
 
-- **One Docker Compose setup** with the application, PostgreSQL 18, Caddy as the web server, and a backup job. Caddy obtains and renews the HTTPS certificate, using the DNS-01 challenge on-premises. The images run on amd64 servers and mini PCs, and on arm64 boards such as the Raspberry Pi.
-- **Trusted proxy:** Caddy ends HTTPS and passes requests to the application over plain HTTP, so Laravel trusts Caddy's `X-Forwarded-*` headers (`trustProxies()` in `bootstrap/app.php`), and only from Caddy. Without this, Laravel sees every request as `http://`: menu photo links start with `http://` (§7.4), which Android blocks by default, and the admin panel's redirects lose HTTPS.
-- **Install:** one script asks for the hotel's name, currency and timezone, writes `.env` with generated secrets, starts the services, runs the migrations and creates the first administrator (`app:create-admin`).
-- **Backups:** every night, the database and the uploaded images, kept on the server and copied offsite. The offsite copy is encrypted before it leaves the server. The restore is documented and tested.
-- **Updates:** pull the new version and restart. A backup is taken first, and the migrations run on start. PostgreSQL rolls back a failed migration, and going back to the previous version means restoring that backup.
-- **Installation checklist:** the requirements in §2.3 (internet, a static IP and the local name entry in the router), the hotel's DNS record, a Pi 5 with its clock battery where a Raspberry Pi is used, pairing the tablets, and a restore test.
+**Changed 2026-12-17:** HTTPS, with Caddy, the hotel's name and its certificate, moved to Phase 4 until the company decides on a domain (§2.3, §18.4 B question 27), and the pilot does not wait for it (question 25). Backups stay on the server, with no cloud storage, and encrypted backups moved to Phase 4 (questions 24 and 26).
+
+- **One Docker Compose setup** with the application, PostgreSQL 18 and a scheduler that starts the nightly backup, run from the application's image. The application image builds on the official FrankenPHP image: PHP with its own web server, which serves the pages, the panel's assets and the photos. FrankenPHP is built on Caddy, so HTTPS can later be switched on in the same container. The images run on amd64 servers and mini PCs, and on arm64 devices such as the CM5 (§2.3).
+- **Plain HTTP until Phase 4:** the application answers on port 80 at the server's address, and each tablet's backend URL is that address, such as `http://192.168.1.10` (§2.2). The tablet app has to allow plain HTTP until then (§18.3).
+- **Releases:** a version tag such as `v1.0.0` builds the images in GitHub Actions and publishes them to GitHub's container registry. The repository is public, so servers need no registry password. Each hotel runs the version written in its `.env`, and never updates by itself.
+- **Release test:** before a release's images are published, GitHub Actions installs the package on an amd64 runner and runs the deployment checks in §16. The arm64 images are built but not tested there, so the first arm64 run is on a real CM5 device (agreed 2026-12-17).
+- **Install:** one command, `./food-menu install`, asks for the hotel's name, currency, time zone and the server's address, writes `.env` with generated secrets, starts the services, runs the migrations, creates the first administrator (`app:create-admin`) and takes the first backup.
+- **Backups:** each one holds the database and the uploaded images, and is taken:
+  - every night, at 03:00 hotel time until administrators set their own time in M11
+  - before every update
+  - when an administrator chooses **Back up now**
+
+  Backups stay on the server until an administrator deletes them, with no automatic limit, and are not encrypted until Phase 4. A backup holds all of the hotel's data, including guest orders and staff accounts.
+- **Backups page** (Administrators): lists the backups with their time, their size, what took them (nightly, update or manual) and whether they succeeded. Administrators download a backup to keep a copy away from the server, and select old backups to delete them for good. Restoring stays a server command, `./food-menu restore`, because the panel cannot safely replace its own database while it runs.
+- **Backup monitoring** (Administrators): a warning when the last nightly backup failed or did not run, and when the server's disk is 80% full and has less than 10 GB free, so that administrators delete old backups before the disk runs out (agreed 2026-12-17, the 10 GB 2026-12-20). It shows as a Filament toast notification, and a backup that would leave less than 2 GB free is skipped (§9.3, §18.4 B question 30).
+- **Updates:** `./food-menu update <version>` first takes a backup, then pulls the new version and restarts, and the migrations run on start. PostgreSQL rolls back only the migration that failed, and the earlier migrations of the same update stay applied, so `./food-menu rollback` restores that backup and starts the previous version.
+- **Installation checklist:** an internet connection and a static IP (§2.3), a CM5 device with built-in eMMC storage and its clock battery, a network that guests cannot join, pairing the tablets, and a restore test.
 - **No queue worker** (§18.1, Staff notifications). One joins the package with the first slow or external job (Phase 4).
-- The deployment checks in §16 run against this package, including the menu's `304 Not Modified` through Caddy.
+- The deployment checks in §16 run against this package, except the HTTPS checks, which move to Phase 4. They include the menu's `304 Not Modified` through the web server's compression.
+
+**Delivered 2026-12-20.** `deploy/package/README.md` is the installer's guide. Choices made on the way:
+
+- **Backups are files, in core:** each backup is a zip in the `backups` volume with a JSON manifest beside it, and nothing about backups is in the database, which a restore replaces. They live in `app/` because they cover every module's data. An ID starts with the UTC time, such as `20261220-010000-nightly`, so the list sorts without opening the manifests, and IDs from links and selections are checked against that pattern before they reach the filesystem.
+- **The restore is all or nothing for the database:** `pg_restore` first turns the dump into SQL, so a damaged dump fails before anything changes. `psql` then empties the schema and loads the SQL in one transaction, which also removes tables that a newer release added. The images are replaced only after that.
+- **The cache tables are copied empty.** The browser walkthrough found that a backup carried its own lock: after a rollback, **Back up now** answered "Another backup is running" for an hour. Leaving the cache out of the dump fixed it, and the smoke test now takes a backup right after a restore.
+- **A downloaded backup can come back:** `./food-menu import <file>` adds one to a new server, so a copy kept away from the server can replace a broken or stolen one. Each zip carries its own `backup.json`.
+- **The package travels inside every image.** Installing unpacks it from the release's image, and an update brings the new release's `compose.yaml`, guide and command, so the three always match the image.
+- **No Vite build:** no page that production serves uses `resources/css` or `resources/js`, and the admin panel ships its own assets. `/` now redirects to `/admin`, instead of Laravel's welcome page. Building the fonts also needed the internet.
+- **The scheduler** is the application image running `schedule:work`. Its health check is its own process, since the base image's check looks for a web server.
+- **Plain HTTP for now:** sessions are not limited to HTTPS (`SESSION_SECURE_COOKIE=false`), and `QUEUE_CONNECTION=sync`, so anything queued by mistake runs at once.
+- **Tested here:** the suite on SQLite and PostgreSQL, and the smoke test on amd64 against local images: install, pairing, the compressed menu's `304`, photo links, an order, backup and restore, an update with a new migration, and the rollback, which also removed the new table. A browser walkthrough in headless Chrome checked the toasts, once per session, the Backups page, Back up now and the download. The image is 775 MB.
+- **Not tested yet:** the release workflow itself, which first runs with the first version tag, the arm64 image on a real CM5 device, and Firefox and Safari.
 
 #### Pilot
 
-After M10, one hotel runs the system with real guests and staff. Its feedback may reorder M11–M15.
+After M10, one hotel runs the system with real guests and staff. Its feedback may reorder M11–M15. It does not wait for HTTPS, and runs over plain HTTP on the hotel's network until Phase 4 (§18.4 B question 25).
 
 #### M11: Hotel profile, settings and staff preferences (new `hotel` module)
 
@@ -1325,12 +1375,13 @@ After M10, one hotel runs the system with real guests and staff. Its feedback ma
 
 - **Hotel profile page** (Administrators): the hotel's name and logo, and nothing more until a screen needs it (§18.4 B). The admin panel shows them instead of the application name.
 - **Tablet:** after the installer types the backend URL, the tablet shows "Connected to <hotel name>" with the logo before it asks for the pairing code, so a wrong URL is noticed at once. This needs `GET /api/v1/hotel`, which answers without a token and returns only the name and the logo. The tablet also shows the logo in the menu header.
-- **Settings navigation group:** each module keeps its settings in its own single-row table, as `ordering` already does for the pause switch, and adds its own page to a **Settings** group: Hotel profile and Alert defaults (M11), Order reminders (M12), Charges (M13) and Kitchen hours (M14). No settings package is needed.
+- **Settings navigation group:** each module keeps its settings in its own single-row table, as `ordering` already does for the pause switch, and adds its own page to a **Settings** group: Hotel profile, Alert defaults and Backups (M11), Order reminders (M12), Charges (M13) and Kitchen hours (M14). No settings package is needed.
 - **My preferences** (every staff account, on the profile page in the user menu, where staff change their password):
   - **Sound** for alerts, on or off. A manager's laptop in a meeting does not have to chime.
-  - **Browser notifications**, on or off. Switching them on asks the browser for permission once, and the browser keeps it for the site. A reload blocks the panel's own sound until the next click (§9.3), but not these notifications, and the computer plays its own notification sound. They need HTTPS, which every installation has from M10.
+  - **Browser notifications** moved to Phase 4, with HTTPS: browsers allow them only on secure pages (§18.4 B question 29).
   - **Which alerts** the account gets: new orders, guest cancellations and order reminders (M12).
 - **Alert defaults** (Settings, Administrators): the starting value of each preference for every account. An account stores only the preferences it changed, in a `preferences` column on `users`, so a new default reaches everyone who has not changed it. Hotel-wide settings, such as the reminder times (M12), are not preferences, and only administrators change them.
+- **Backups** (Settings, Administrators): the time of the nightly backup, 03:00 hotel time until it is changed, for example to 02:00 (agreed 2026-12-17). The two disk levels that warn administrators when both are reached: 80% full and less than 10 GB free, until they are changed (agreed 2026-12-20). Until then the time is `BACKUP_NIGHTLY_TIME` in `.env` and the levels are in `config/backups.php` (M10). The 2 GB that a backup must leave free is not a setting, because it protects the database rather than tuning a warning (agreed 2026-12-20).
 - **Per account** (§18.4 B): preferences belong to the account, also where staff share one. Shared accounts are discouraged, but each hotel decides.
 - **Stays in `.env`:** `APP_CURRENCY`, because stored prices are minor units of that currency, and `APP_DISPLAY_TIMEZONE`, which is set once with the server.
 
@@ -1401,10 +1452,13 @@ What M13 delivers:
 | Test isolation | The suite can never use the development database: `phpunit.xml` forces in-memory SQLite and `tests/TestCase` refuses any other database except one named `*_testing` (§16). `phpunit.pgsql.xml` runs the same suite on PostgreSQL in `food_menu_testing`. |
 | Demo data | `php artisan migrate:fresh --seed` builds a demo hotel with staff, rooms, the menu from the demo file, and orders in every status. No tablet is seeded. Seeding is refused in production (README, agreed 2026-12-14). |
 | Deployment isolation | Separate backend and database per hotel. |
-| Hosting | In the cloud or on-premises (server, mini PC or Raspberry Pi), per hotel contract, from one installation package (M10, §2.3). Agreed 2026-12-15. |
-| HTTPS | Every installation, with no HTTP mode. Each hotel has a name under the company domain and a Let's Encrypt certificate that renews automatically (§2.3). |
+| Hosting | In the cloud or on-premises (server, mini PC or Raspberry Pi), per hotel contract, from one installation package (M10, §2.3). Agreed 2026-12-15. How a cloud hotel is hosted is open (§18.4 B question 27). |
+| HTTPS | Every installation, with no HTTP mode. Each hotel has a name and a Let's Encrypt certificate that renews automatically (§2.3). Moved from M10 to Phase 4 on 2026-12-17, until the company decides on a domain (§18.4 B question 27). Installations, the pilot included, run over plain HTTP until then (question 25). |
 | Internet | An installation requirement, on-premises too. On-premises tablets keep working over the local network during an outage. |
 | Image storage | The server's own disk, in the cloud too. Images are part of every backup. API links to images start with the address the request came in on (M7, §7.4). |
+| Backups | On the server only, with no cloud storage. Nightly, before every update and on demand, kept until an administrator deletes them, except the newest successful one. Administrators download and delete them from a Backups page, and get a toast warning when the nightly backup fails or the disk is 80% full with less than 10 GB free. A backup that would leave less than 2 GB free is skipped. `./food-menu restore` restores one, and `./food-menu import` brings a downloaded one to a new server (M10). The backup time and the two warning levels become settings in M11. Encrypted backups are Phase 4 (agreed 2026-12-17 and 2026-12-20). |
+| Releases | A version tag builds the application image for amd64 and arm64 in GitHub Actions, installs the amd64 image with the smoke test, and only then publishes it on ghcr.io. Each hotel runs a pinned release and moves with `./food-menu update` (M10). |
+| On-premises hardware | Usually a device built on the Raspberry Pi Compute Module 5 (CM5), with its built-in eMMC storage and a clock battery. Images are built for arm64 and amd64, and tested in CI on amd64 only (agreed 2026-12-17). |
 | Architecture | Modular monolith with InterNACHI/Modular: core plus the `rooms`, `menu` and `ordering` modules. |
 | Device authentication | Laravel Sanctum, one revocable token per tablet. |
 | Tablet → backend | The backend URL is configured in the tablet app's settings. |
@@ -1440,7 +1494,7 @@ What M13 delivers:
 | Payment methods and preference | Phase 4, moved from Phase 2 on 2026-12-15. Cash, POS card and room charge are all possible (§5.9). |
 | Idempotency keys | Delivered in M8: an optional `Idempotency-Key` header, one UUID per checkout, unique per tablet (§6.3). |
 | Hotel profile | Phase 2, M11. The name and logo only. |
-| Staff preferences | Phase 2, M11. Per account: the alert sound, browser notifications and which alerts, from defaults set by administrators (agreed 2026-12-17). |
+| Staff preferences | Phase 2, M11. Per account: the alert sound and which alerts, from defaults set by administrators (agreed 2026-12-17). Browser notifications come with HTTPS in Phase 4. |
 | Order reminders | Phase 2, M12. For orders that stay too long in one status, found by the panel's own check, with no extra process (agreed 2026-12-17). |
 | Charges | Phase 2, M13. Service charge, tax and delivery fee, with prices with or without tax, chosen per hotel (§6.2). |
 | Working hours | Phase 2, M14 (§5.8). Category hours, set on the category form, and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
@@ -1477,6 +1531,7 @@ Questions about the Android app that nobody has decided yet. None of them blocks
 - **Supported versions:** which app versions the API keeps supporting, and for how long. M9 shows the versions still installed.
 - **Item notes:** whether the first app version lets guests add a note to a single item. The API already supports it.
 - **Kiosk mode:** locking each tablet to the hotel's app, so guests cannot open Android's settings, change the backend URL or unpair the tablet.
+- **Plain HTTP until Phase 4:** the app has to allow plain HTTP to the hotel's server, which Android blocks by default, and every tablet's backend URL changes when HTTPS arrives (§2.2). This one is needed before the pilot.
 
 ### 18.4 Phase 2 decisions
 
@@ -1492,8 +1547,8 @@ These choices were made while building the Orders screen and were agreed on 2026
 | --- | --- | --- | --- |
 | 1 | Scope | Which milestones make up Phase 2? | M7–M15 as in §17.2. M11 was split on 2026-12-17: staff preferences stay in M11, order reminders became M12, and charges, working hours and reports moved to M13–M15. Unreliable connections (M8) and the installation package (M10) are new. Payments and the multi-language menu move to Phase 4. |
 | 2 | Scope | Do push notifications and more detailed staff roles move to Phase 4? | Yes. Polling plus the sound alert is enough at a hotel's scale. |
-| 3 | Scope | When does a pilot start? | At one hotel, after M10. Its feedback may reorder M11–M15. |
-| 4 | Hosting | Is HTTPS required on-premises too? | Yes, everywhere, with no HTTP mode. Internet is an installation requirement (§2.3). |
+| 3 | Scope | When does a pilot start? | At one hotel, after M10. Its feedback may reorder M11–M15. It does not wait for HTTPS (question 25). |
+| 4 | Hosting | Is HTTPS required on-premises too? | Yes, everywhere, with no HTTP mode. Internet is an installation requirement (§2.3). HTTPS itself moved to Phase 4 on 2026-12-17 (questions 25 and 27). |
 | 5 | M7 | Can order operators mark items sold out? | Yes, with the sold-out switch only. |
 | 6 | M8 | Can guests cancel their own order while it is pending? | Yes. |
 | 7 | M8 | What does the tablet do without a connection? | It shows the cached menu, and the guest can fill the cart. Ordering waits for the connection, and changed prices are shown when it returns. |
@@ -1509,10 +1564,17 @@ These choices were made while building the Orders screen and were agreed on 2026
 | 17 | Phase 4 | Do menu translations use a package or our own small cast? | Decided when that work is planned: our own, unless a package's Filament forms are fully customizable. |
 | 18 | M11 | Are preferences kept per account or per computer? | Per account, also where staff share one. Shared accounts are discouraged, but each hotel decides (agreed 2026-12-17). |
 | 19 | M11 | Who decides the preference defaults? | Administrators, in Settings. Each account can change its own, and hotel-wide settings stay with administrators. |
-| 20 | M11 | How do alerts reach staff after a reload, when the browser blocks the panel's sound until the next click? | Through browser notifications, a personal preference. The browser keeps the permission for the site, and the computer plays its own sound. |
+| 20 | M11 | How do alerts reach staff after a reload, when the browser blocks the panel's sound until the next click? | Through browser notifications, a personal preference. The browser keeps the permission for the site, and the computer plays its own sound. They need HTTPS, so they moved to Phase 4 (question 29). |
 | 21 | M12 | Which order reminders, and when? | Pending: the chime again every 5 minutes. Preparing: 5 minutes past the expected preparation time. Ready and Out for delivery: after 10 minutes. Administrators change every time in Settings. |
 | 22 | M12 | What is an order's expected preparation time? | The longest preparation time among its items, because they are cooked in parallel. Items without one count as 15 minutes, a hotel default. It is saved on the order when it is placed. |
 | 23 | M12 | How often does a reminder repeat? | One notification in the bell, then the chime every 5 minutes until the status changes. |
+| 24 | M10 | Where are backups kept, and when are they taken? | On the server only, with no cloud storage. Every night (03:00 hotel time until administrators set the time in M11), before every update, and when an administrator chooses Back up now. Administrators download them and delete old ones, and no automatic limit removes any. Encrypted backups move to Phase 4 (agreed 2026-12-17). |
+| 25 | M10 | Does the pilot wait for HTTPS? | No (agreed 2026-12-17). Until HTTPS arrives in Phase 4, installations answer over plain HTTP on the hotel's network. Staff passwords, tablet tokens, orders and backup downloads cross that network unencrypted, the tablet app has to allow plain HTTP, which Android blocks by default (§18.3), and every tablet's backend URL changes when HTTPS arrives. |
+| 26 | M10 | What does backup monitoring watch? | The nightly backup and the disk. Administrators are warned when the last nightly backup failed or did not run, and when the server's disk is 80% full and has less than 10 GB free, so they delete old backups (agreed 2026-12-17, the 10 GB 2026-12-20). |
+| 27 | Hosting | Which domain does HTTPS use, and how is a cloud hotel hosted? | Open, for the company to decide: one domain for every installation or each hotel's own, and the package on a rented server or a managed hosting platform that brings its own HTTPS and database. |
+| 28 | Hosting | Can a cloud hotel go live before HTTPS? | No. Until HTTPS arrives, only on-premises installations go live, because over the internet plain HTTP exposes staff passwords and orders to every network along the way. The pilot hotel is on-premises (agreed 2026-12-20). |
+| 29 | M11 | What happens to browser notifications while installations run over plain HTTP? | They move to Phase 4 with HTTPS, because browsers allow them only on HTTPS pages. M11 keeps the sound and the choice of alerts (agreed 2026-12-20). |
+| 30 | M10 | How do the backup and disk warnings work? | As Filament toast notifications for administrators, with a link to the Backups page. The disk warning needs both levels, 80% full and less than 10 GB free, because a large disk that is 80% full, such as 2 TB with 400 GB free, still has room for many backups. Both levels are fixed in M10 and become settings in M11. A backup that would leave less than 2 GB free is skipped and counts as failed, because a full disk stops the database from saving orders. The 2 GB is the same on every disk and stays fixed: a share of the disk, such as 5% of 2 TB, would stop backups with 100 GB still free. The newest successful backup cannot be deleted, so one is always there to restore (agreed 2026-12-20). |
 
 ---
 
