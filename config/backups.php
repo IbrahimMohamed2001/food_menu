@@ -20,15 +20,21 @@ return [
     | Disk space
     |--------------------------------------------------------------------------
     |
-    | Administrators are warned once the server's disk is this full, so they
-    | delete old backups in time. A backup that would leave less free space
-    | than the minimum is skipped: a full disk stops the database from saving
-    | orders. The warning level becomes a setting in M11.
+    | Administrators are warned once the server's disk is this full and has
+    | less than this much free, so they delete old backups in time. A large
+    | disk that is 80% full still has room for many backups. Both warning
+    | levels become settings in M11.
+    |
+    | A backup that would leave less free space than the minimum is skipped,
+    | because a full disk stops the database from saving orders. The minimum
+    | stays fixed. Sizes are in gigabytes of 1024 MB, as the panel shows them.
     |
     */
 
     'disk_warning_percent' => 80,
 
-    'minimum_free_percent' => 5,
+    'disk_warning_free_gigabytes' => 10,
+
+    'minimum_free_gigabytes' => 2,
 
 ];
