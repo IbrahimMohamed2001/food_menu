@@ -1,0 +1,77 @@
+# One hotel's installation (PLAN.md §17.2, M10). Run it through ./food-menu, which writes .env.
+#
+#   app        the admin panel and the tablets' API, on the server's port 80 (plain HTTP until Phase 4)
+#   scheduler  the nightly backup
+#   postgres   the database
+#
+# The data lives in three volumes: postgres (the database), storage (the uploaded images) and
+# backups. Every value comes from .env.
+
+name: food-menu
+
+x-application: &application
+  image: ${FOOD_MENU_IMAGE:?Set FOOD_MENU_IMAGE in .env}:${FOOD_MENU_VERSION:?Set FOOD_MENU_VERSION in .env}
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_PORT: "5432"
+  volumes:
+    - storage:/app/storage/app
+    - backups:/app/storage/backups
+  logging: &logging
+    # Logs rotate, so they never fill the disk.
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "5"
+
+services:
+  app:
+    <<: *application
+    ports:
+      - "${HTTP_PORT:-80}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://localhost:8080/up"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      # The migrations run before the web server starts.
+      start_period: 120s
+
+  scheduler:
+    <<: *application
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      app:
+        condition: service_healthy
+    # The base image checks a web server, which the scheduler does not run: the scheduler is healthy
+    # while its own process runs. One that stops shows as a nightly backup that did not run.
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?Set DB_DATABASE in .env}
+      POSTGRES_USER: ${DB_USERNAME:?Set DB_USERNAME in .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --quiet --username=\"$${POSTGRES_USER}\" --dbname=\"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    logging: *logging
+
+volumes:
+  postgres:
+  storage:
+  backups:

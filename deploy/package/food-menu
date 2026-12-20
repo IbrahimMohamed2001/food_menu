@@ -1,0 +1,371 @@
+#!/usr/bin/env bash
+# The one command of a hotel's installation (PLAN.md §17.2, M10). Run it from its folder on the
+# server, such as /opt/food-menu, as a user who may run Docker. README.md in the same folder is the
+# installation guide.
+#
+#   ./food-menu install              Set up this server: asks a few questions, writes .env, starts
+#                                    everything, creates the first administrator and takes a backup
+#   ./food-menu update <version>     Back up, then move to another release, such as 1.2.0
+#   ./food-menu rollback             Return to the version and the data from before the last update
+#   ./food-menu backup               Take a backup now
+#   ./food-menu restore [backup]     Replace all data with a backup; asks which one without an ID
+#   ./food-menu import <file>        Add a backup downloaded from the Backups page, such as one
+#                                    from the server this one replaces, so it can be restored
+#   ./food-menu status               Show the version and the services
+#   ./food-menu logs [service]       Follow the logs of every service, or of one
+#   ./food-menu start | stop         Start or stop every service
+#
+# Add --yes to update, rollback or restore to skip the confirmation, for scripts.
+set -euo pipefail
+
+SCRIPT=$(readlink -f "$0")
+readonly SCRIPT
+cd "$(dirname "$SCRIPT")"
+
+readonly ENV_FILE=.env
+readonly WAIT_SECONDS=300
+ASSUME_YES=false
+
+die() {
+    printf 'Error: %s\n' "$*" >&2
+    exit 1
+}
+
+info() {
+    printf '%s\n' "$*"
+}
+
+compose() {
+    docker compose "$@"
+}
+
+# Artisan in the running application, interactive when this script has a terminal.
+artisan() {
+    local flags=()
+    [ -t 0 ] && [ -t 1 ] || flags+=(-T)
+    compose exec "${flags[@]}" app php artisan "$@"
+}
+
+# Artisan in the running application, with its output captured.
+artisan_batch() {
+    compose exec -T app php artisan "$@"
+}
+
+start_services() {
+    compose up --detach --remove-orphans --wait --wait-timeout "$WAIT_SECONDS"
+}
+
+env_value() {
+    sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1
+}
+
+set_env_value() {
+    if grep -q "^$1=" "$ENV_FILE"; then
+        sed -i "s|^$1=.*|$1=$2|" "$ENV_FILE"
+    else
+        printf '%s=%s\n' "$1" "$2" >> "$ENV_FILE"
+    fi
+}
+
+require_installed() {
+    [ -f "$ENV_FILE" ] || die "This server is not installed yet. Run ./food-menu install first."
+}
+
+confirm() {
+    "$ASSUME_YES" && return 0
+    [ -t 0 ] || die "Confirmation needed. Run it in a terminal, or add --yes."
+
+    local answer
+    read -r -p "$1 [y/N] " answer
+    [[ "$answer" =~ ^[Yy] ]] || die "Nothing was changed."
+}
+
+pull_image() {
+    docker image inspect "$1" > /dev/null 2>&1 || docker pull "$1"
+}
+
+# Every release's image carries its own copy of this package, so an update brings the matching
+# compose.yaml, guide and command. The running command is replaced by moving a new file into
+# place, which leaves the file it is reading untouched.
+install_package_from() {
+    local image=$1 version=$2 unpacked
+    unpacked=$(mktemp -d)
+
+    docker run --rm --entrypoint tar "$image:$version" -C /app/deploy/package -c . | tar -x -C "$unpacked"
+    cp "$unpacked/compose.yaml" "$unpacked/README.md" "$unpacked/package.env" .
+    chmod 755 "$unpacked/food-menu"
+    mv "$unpacked/food-menu" ./food-menu
+    rm -rf "$unpacked"
+}
+
+# Run PHP in the release's image, to check an answer or generate a secret.
+php_in_image() {
+    docker run --rm --entrypoint php "$IMAGE_REFERENCE" -r "$@"
+}
+
+# Ask a question until the answer is valid. An answer already in the environment, such as
+# FOOD_MENU_HOTEL_NAME, is used without asking, which lets the release test install unattended.
+ask() {
+    local variable=$1 question=$2 default=$3 validator=$4 problem=$5 answer
+
+    if [ -n "${!variable:-}" ]; then
+        "$validator" "${!variable}" || die "$variable: $problem"
+        printf '%s' "${!variable}"
+        return
+    fi
+
+    [ -t 0 ] || die "$question: set $variable to install without questions."
+
+    while true; do
+        read -r -p "$question${default:+ [$default]}: " answer
+        answer=${answer:-$default}
+        if "$validator" "$answer"; then
+            printf '%s' "$answer"
+            return
+        fi
+        printf '%s\n' "$problem" >&2
+    done
+}
+
+# The name goes into .env in double quotes, so the characters that would end or expand it are refused.
+valid_hotel_name() {
+    [ -n "$1" ] && [ "${#1}" -le 100 ] && [[ "$1" != *[\"\$\\\`]* ]]
+}
+
+# The PHP code is single-quoted on purpose, so the shell leaves its $ alone.
+# shellcheck disable=SC2016
+valid_currency() {
+    [[ "$1" =~ ^[A-Z]{3}$ ]] && php_in_image 'exit(ResourceBundle::create("en", "ICUDATA-curr")?->get("Currencies")?->get($argv[1]) !== null ? 0 : 1);' "$1"
+}
+
+# shellcheck disable=SC2016
+valid_timezone() {
+    [ -n "$1" ] && php_in_image 'exit(in_array($argv[1], timezone_identifiers_list(), true) ? 0 : 1);' "$1"
+}
+
+valid_address() {
+    [[ "$1" =~ ^[A-Za-z0-9.-]+$ ]]
+}
+
+valid_port() {
+    [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+}
+
+server_timezone() {
+    timedatectl show --property=Timezone --value 2> /dev/null || cat /etc/timezone 2> /dev/null || echo UTC
+}
+
+command_install() {
+    [ ! -f "$ENV_FILE" ] || die "This server is already installed: .env exists. To move to another release, run ./food-menu update."
+    command -v docker > /dev/null || die "Docker is not installed. README.md explains how to install it."
+    docker compose version > /dev/null 2>&1 || die "Docker Compose is not installed. README.md explains how to install it."
+    [ -f package.env ] || die "package.env is missing. Unpack the whole package into this folder."
+
+    # shellcheck source=/dev/null
+    . ./package.env
+    IMAGE_REFERENCE="$FOOD_MENU_IMAGE:$FOOD_MENU_VERSION"
+
+    info "Installing release $FOOD_MENU_VERSION."
+    pull_image "$IMAGE_REFERENCE"
+
+    local hotel_name currency timezone address port app_url app_key database_password
+    hotel_name=$(ask FOOD_MENU_HOTEL_NAME "The hotel's name" "" valid_hotel_name 'Use up to 100 characters, without " $ \ or `.')
+    currency=$(ask FOOD_MENU_CURRENCY "The currency of every price, as an ISO 4217 code such as EGP" "EGP" valid_currency "Use a three-letter currency code in capitals, such as EGP or USD.")
+    timezone=$(ask FOOD_MENU_TIMEZONE "The hotel's time zone, such as Africa/Cairo" "$(server_timezone)" valid_timezone "Use a time zone name such as Africa/Cairo.")
+    address=$(ask FOOD_MENU_ADDRESS "This server's address on the hotel's network" "$(hostname -I 2> /dev/null | awk '{print $1}')" valid_address "Use the server's static IP address, such as 192.168.1.10.")
+    port=$(ask FOOD_MENU_HTTP_PORT "The port staff and tablets use" "80" valid_port "Use a port number, normally 80.")
+
+    app_url="http://$address"
+    [ "$port" = 80 ] || app_url="$app_url:$port"
+    app_key=$(php_in_image 'echo "base64:".base64_encode(random_bytes(32));')
+    database_password=$(php_in_image 'echo bin2hex(random_bytes(24));')
+
+    (
+        umask 077
+        cat > "$ENV_FILE" <<ENV
+# Written by ./food-menu install on $(date -u +%Y-%m-%d). It holds the passwords: keep it private,
+# and keep a copy away from the server. Restoring a backup on a new server needs a new install only.
+
+FOOD_MENU_IMAGE=$FOOD_MENU_IMAGE
+FOOD_MENU_VERSION=$FOOD_MENU_VERSION
+HTTP_PORT=$port
+
+APP_NAME="$hotel_name"
+APP_ENV=production
+APP_KEY=$app_key
+APP_DEBUG=false
+APP_URL=$app_url
+APP_CURRENCY=$currency
+APP_DISPLAY_TIMEZONE=$timezone
+APP_LOCALE=en
+APP_FALLBACK_LOCALE=en
+
+LOG_CHANNEL=stderr
+LOG_LEVEL=warning
+
+DB_DATABASE=food_menu
+DB_USERNAME=food_menu
+DB_PASSWORD=$database_password
+
+# Plain HTTP until HTTPS arrives in Phase 4, so the session cookie cannot be HTTPS-only yet.
+SESSION_DRIVER=database
+SESSION_LIFETIME=120
+SESSION_SECURE_COOKIE=false
+CACHE_STORE=database
+# No queue worker runs, so anything queued runs at once instead of waiting.
+QUEUE_CONNECTION=sync
+MAIL_MAILER=log
+
+BACKUP_NIGHTLY_TIME=03:00
+ENV
+    )
+
+    info "Starting the services. The first start can take a few minutes."
+    start_services
+
+    if [ "${FOOD_MENU_SKIP_ADMIN:-}" != 1 ]; then
+        info "Create the first administrator."
+        artisan app:create-admin
+    fi
+
+    info "Taking the first backup."
+    artisan_batch app:backup
+
+    info ""
+    info "The installation is ready."
+    info "  Admin panel:            $app_url/admin"
+    info "  Backend URL for tablets: $app_url"
+    info "Keep a copy of .env in a safe place away from this server."
+}
+
+command_update() {
+    require_installed
+    local version=${1:-} current image output backup_id
+    [ -n "$version" ] || die "Give the release to move to, such as ./food-menu update 1.2.0"
+    version=${version#v}
+    current=$(env_value FOOD_MENU_VERSION)
+    image=$(env_value FOOD_MENU_IMAGE)
+    [ "$version" != "$current" ] || die "This server already runs release $current."
+
+    confirm "Move from release $current to $version? A backup is taken first."
+    pull_image "$image:$version"
+
+    info "Taking a backup before the update."
+    output=$(artisan_batch app:backup --trigger=update) || die "The backup failed, so nothing was updated: $output"
+    info "$output"
+    backup_id=$(printf '%s' "$output" | sed -n 's/.*Backup \[\([^]]*\)\] created.*/\1/p')
+    [ -n "$backup_id" ] || die "The backup's ID could not be read, so nothing was updated."
+
+    set_env_value FOOD_MENU_PREVIOUS_VERSION "$current"
+    set_env_value FOOD_MENU_ROLLBACK_BACKUP "$backup_id"
+    install_package_from "$image" "$version"
+    set_env_value FOOD_MENU_VERSION "$version"
+
+    info "Starting release $version. Its migrations run first."
+    if ! start_services; then
+        compose logs --tail=40 app >&2 || true
+        die "Release $version did not start. Run ./food-menu rollback to return to $current with the data from before the update."
+    fi
+
+    info "This server now runs release $version. Until the next update, ./food-menu rollback returns to $current."
+}
+
+command_rollback() {
+    require_installed
+    local previous backup_id image
+    previous=$(env_value FOOD_MENU_PREVIOUS_VERSION)
+    backup_id=$(env_value FOOD_MENU_ROLLBACK_BACKUP)
+    image=$(env_value FOOD_MENU_IMAGE)
+    [ -n "$previous" ] && [ -n "$backup_id" ] || die "There is no update to roll back."
+
+    confirm "Return to release $previous and restore the backup taken before the update ($backup_id)? Orders and changes made since then are lost."
+    pull_image "$image:$previous"
+
+    compose stop app scheduler
+    install_package_from "$image" "$previous"
+    set_env_value FOOD_MENU_VERSION "$previous"
+    compose run --rm -T app php artisan app:restore-backup "$backup_id" --force
+    start_services
+
+    set_env_value FOOD_MENU_PREVIOUS_VERSION ""
+    set_env_value FOOD_MENU_ROLLBACK_BACKUP ""
+    info "This server runs release $previous again, with the data from before the update."
+}
+
+command_backup() {
+    require_installed
+    artisan_batch app:backup
+}
+
+command_restore() {
+    require_installed
+    local backup_id=${1:-} status=0 flags=()
+
+    if [ -n "$backup_id" ]; then
+        confirm "Replace all current data with backup $backup_id? Orders and changes made since then are lost."
+        flags=(-T)
+    fi
+
+    compose stop app scheduler
+    if [ -n "$backup_id" ]; then
+        compose run --rm "${flags[@]}" app php artisan app:restore-backup "$backup_id" --force || status=$?
+    else
+        [ -t 0 ] || die "Give the backup's ID, or run it in a terminal to choose one."
+        compose run --rm app php artisan app:restore-backup || status=$?
+    fi
+
+    info "Starting the services again."
+    start_services
+    return "$status"
+}
+
+command_import() {
+    require_installed
+    local file=${1:-} status=0
+    [ -f "$file" ] || die "Give the downloaded backup, such as ./food-menu import nile-hotel-backup-2026-12-20-0300.zip"
+
+    compose cp "$file" app:/app/storage/backups/incoming.zip
+    artisan_batch app:import-backup /app/storage/backups/incoming.zip || status=$?
+    compose exec -T app rm -f /app/storage/backups/incoming.zip
+    return "$status"
+}
+
+command_status() {
+    require_installed
+    info "Release: $(env_value FOOD_MENU_VERSION)"
+    compose ps
+}
+
+usage() {
+    awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$SCRIPT"
+    exit 1
+}
+
+main() {
+    local command=${1:-} arguments=()
+    [ $# -gt 0 ] && shift
+
+    for argument in "$@"; do
+        if [ "$argument" = --yes ]; then
+            ASSUME_YES=true
+        else
+            arguments+=("$argument")
+        fi
+    done
+
+    case "$command" in
+        install) command_install ;;
+        update) command_update "${arguments[@]}" ;;
+        rollback) command_rollback ;;
+        backup) command_backup ;;
+        restore) command_restore "${arguments[@]}" ;;
+        import) command_import "${arguments[@]}" ;;
+        status) command_status ;;
+        logs) require_installed && compose logs --follow --tail=100 "${arguments[@]}" ;;
+        start) require_installed && start_services ;;
+        stop) require_installed && compose stop ;;
+        *) usage ;;
+    esac
+}
+
+main "$@"
