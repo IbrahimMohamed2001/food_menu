@@ -2,7 +2,7 @@
 
 Guests order food from the tablet in their hotel room. Staff manage the menu and process orders in an admin panel. This repository holds the backend for one hotel: a Laravel API for the Android tablet app and a Filament admin panel for staff. Each hotel runs its own installation and database.
 
-The full product and technical plan, including the API contract, is in [PLAN.md](PLAN.md).
+The full product and technical plan, including the API contract, is in [PLAN.md](PLAN.md). Hotels run it from the installation package in [deploy/](deploy/), whose guide is [deploy/package/README.md](deploy/package/README.md).
 
 ## Stack
 
@@ -115,6 +115,28 @@ The suite never touches the development database. `phpunit.xml` and `phpunit.pgs
 
 Format PHP code with `vendor/bin/pint --dirty`.
 
+## Installation package
+
+A hotel's server runs the system from Docker images, with one command, `./food-menu`, that installs, updates, backs up and restores it. The installer's guide, with the installation checklist, is [deploy/package/README.md](deploy/package/README.md). Until HTTPS arrives in Phase 4, an installation answers over plain HTTP, so it runs only on a server inside the hotel.
+
+| Path | Contents |
+| --- | --- |
+| `deploy/Dockerfile` | The application image: PHP 8.5 with FrankenPHP's web server, and PostgreSQL 18's client tools for the backups |
+| `deploy/image/` | The web server's Caddyfile, PHP's settings and the container's start script, which runs the migrations |
+| `deploy/package/` | What a server gets: `compose.yaml`, the `food-menu` command and the guide. Every image carries a copy |
+| `deploy/tests/smoke-test.sh` | Installs the package from an image and runs the deployment checks |
+
+**Releases.** Pushing a tag such as `v1.0.0` runs [.github/workflows/release.yml](.github/workflows/release.yml). It builds the image for amd64 and arm64 on GitHub's runners of each kind, installs the amd64 image with the smoke test, updating from the previous release when there is one, and only then publishes it as `ghcr.io/ibrahimmohamed2001/food_menu:1.0.0`. A hotel moves to a release only when someone runs `./food-menu update`.
+
+**Trying the package locally.** Build an image and run the smoke test against it. It uses its own Docker project and port 18080, and removes everything when it ends:
+
+```bash
+docker build -f deploy/Dockerfile --build-arg APP_VERSION=0.0.1-local --build-arg IMAGE_NAME=food-menu-local -t food-menu-local:0.0.1-local .
+deploy/tests/smoke-test.sh food-menu-local 0.0.1-local
+```
+
+**Backups in development.** `php artisan app:backup` writes to `storage/backups/`. It needs the PostgreSQL 18 client tools (`pg_dump`, `pg_restore` and `psql`) on your machine, as the image has them. On Ubuntu 26.04, install them with `sudo apt install postgresql-client-18`. Without them a backup fails with `pg_dump: not found` in the log. `php artisan app:restore-backup` replaces the development database.
+
 ## Continuous integration
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) checks every pull request and every push to `main`. It runs three jobs at the same time:
@@ -127,16 +149,19 @@ GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) checks eve
 
 Each job starts from a fresh checkout. It installs the locked Composer dependencies with PHP 8.5, copies `.env.example` to `.env` and generates an app key. The jobs use no secrets. The PostgreSQL job's password only exists inside that job.
 
-To avoid a red build, run `vendor/bin/pint --dirty` and `composer test` before pushing. Run `composer test:pgsql` too when a change touches queries, migrations or transactions.
+To avoid a red build, run `vendor/bin/pint --dirty` and `composer test` before pushing. Run `composer test:pgsql` too when a change touches queries, migrations or transactions, and the smoke test when it touches `deploy/`.
+
+The release workflow is separate: it runs only for version tags, as described under [Installation package](#installation-package).
 
 ## Project layout
 
 | Path | Contents |
 | --- | --- |
-| `app/` | Staff accounts and roles, the `Money` helper, the admin panel provider, `app:create-admin` |
+| `app/` | Staff accounts and roles, the `Money` helper, the admin panel provider, `app:create-admin`; backups, the Backups page and their warnings |
 | `app-modules/rooms/` | Rooms, tablets and pairing codes, tablet status and app versions; the `/devices` API; tablet authentication |
 | `app-modules/menu/` | Categories and items; the `/menu` API; the demo menu |
 | `app-modules/ordering/` | Orders, the status workflow, the Pause ordering switch, staff notifications and the new-order sound; the `/orders` API |
 | `database/seeders/` | The demo seeding entry point and the demo staff |
+| `deploy/` | The installation package (see [Installation package](#installation-package)) |
 
 Each module has its own migrations, factories, seeders, routes and tests.

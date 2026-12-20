@@ -1,0 +1,27 @@
+# The web server inside the application container: FrankenPHP, which is built on Caddy.
+#
+# It answers plain HTTP on port 8080, which the installation package publishes on the server's
+# port 80. HTTPS moved to Phase 4 (PLAN.md §2.3). Then this same server can obtain and renew the
+# hotel's certificate itself.
+{
+	auto_https off
+	admin off
+	frankenphp
+}
+
+:8080 {
+	root /app/public
+
+	# Compression keeps the menu's ETag usable: the client's If-None-Match still gets 304 Not
+	# Modified (PLAN.md §7.4). The release test checks this.
+	encode zstd br gzip
+
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+
+	php_server
+}

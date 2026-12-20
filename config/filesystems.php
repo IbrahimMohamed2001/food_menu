@@ -47,6 +47,15 @@ return [
             'report' => false,
         ],
 
+        // Backups of the database and the uploaded images (M10). In the installation package this
+        // folder is its own volume, so a restore never touches the backups themselves.
+        'backups' => [
+            'driver' => 'local',
+            'root' => storage_path('backups'),
+            'throw' => true,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

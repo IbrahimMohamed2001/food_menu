@@ -1,0 +1,149 @@
+# Builds and publishes the installation package's image for a release (PLAN.md §17.2, M10).
+#
+# Pushing a tag such as v1.2.0 builds the image for amd64 and arm64, each on its own kind of
+# runner, then installs the amd64 image with deploy/tests/smoke-test.sh. Only when that passes is
+# the image published as ghcr.io/<owner>/<repository>:1.2.0. The test also updates from the
+# previous release and rolls back, when there is one. The arm64 image is built but not tested:
+# its first run is on a real CM5 device (agreed 2026-12-17).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - platform: linux/amd64
+            runner: ubuntu-24.04
+          - platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Name the image and the version
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          platform=${{ matrix.platform }}
+          echo "PLATFORM_PAIR=${platform//\//-}" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pushed by digest only: no tag points to it until the test has passed.
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            APP_VERSION=${{ env.VERSION }}
+            IMAGE_NAME=${{ env.IMAGE }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: ${{ env.IMAGE }}
+          outputs: type=image,push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
+          cache-to: type=gha,mode=max,scope=${{ env.PLATFORM_PAIR }}
+
+      - name: Keep the digest
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          digest="${{ steps.build.outputs.digest }}"
+          touch "$RUNNER_TEMP/digests/${digest#sha256:}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digests-${{ env.PLATFORM_PAIR }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    name: Test the package (amd64)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Name the image and the version
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: digests-linux-amd64
+          path: ${{ runner.temp }}/digests
+
+      - name: Pull the amd64 image under its version
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          digest=$(ls)
+          docker pull "$IMAGE@sha256:$digest"
+          docker tag "$IMAGE@sha256:$digest" "$IMAGE:$VERSION"
+
+      # The previous release is the highest tag before this one, when its image was published.
+      - name: Find the previous release
+        run: |
+          previous=$(git tag --list 'v*' --sort=v:refname | sed -n "/^${GITHUB_REF_NAME//./\\.}\$/q;p" | tail -n 1)
+          if [ -n "$previous" ] && docker pull "$IMAGE:${previous#v}"; then
+            echo "PREVIOUS_VERSION=${previous#v}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install, check, back up and restore
+        run: deploy/tests/smoke-test.sh "$IMAGE" "$VERSION" ${PREVIOUS_VERSION:-}
+
+  publish:
+    name: Publish
+    needs: [build, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Name the image and the version
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digests-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/digests
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish both platforms under the version
+        working-directory: ${{ runner.temp }}/digests
+        run: docker buildx imagetools create --tag "$IMAGE:$VERSION" $(printf "$IMAGE@sha256:%s " *)
