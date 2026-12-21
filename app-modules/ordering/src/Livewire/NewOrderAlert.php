@@ -2,6 +2,8 @@
 
 namespace Modules\Ordering\Livewire;
 
+use App\Enums\AlertPreference;
+use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
@@ -14,6 +16,11 @@ use Modules\Ordering\Models\Order;
  * orders every 10 seconds, even while the tab is in the background. The last order it chimed for is
  * kept in the staff member's session, so an order that arrives while they move to another page still
  * chimes, and two open tabs chime only once.
+ *
+ * Accounts that switched off the sound or new-order alerts hear nothing and see no Enable sound
+ * button (M11). The component still follows the orders for them, so switching the sound back on
+ * does not chime for orders that arrived meanwhile, and the poll checks the preferences again, so a
+ * change on the profile page silences an open tab at once.
  */
 class NewOrderAlert extends Component
 {
@@ -43,13 +50,28 @@ class NewOrderAlert extends Component
         if ($latestOrderId > session(self::LAST_ALERTED_ORDER_SESSION_KEY, $latestOrderId)) {
             session()->put(self::LAST_ALERTED_ORDER_SESSION_KEY, $latestOrderId);
 
-            $this->dispatch('new-order-arrived');
+            if ($this->chimes()) {
+                $this->dispatch('new-order-arrived');
+            }
         }
     }
 
     public function render(): View
     {
-        return view('ordering::livewire.new-order-alert');
+        return view('ordering::livewire.new-order-alert', [
+            'chimes' => $this->chimes(),
+        ]);
+    }
+
+    /**
+     * Determine whether the account hears the chime: it wants both new-order alerts and sound.
+     */
+    private function chimes(): bool
+    {
+        /** @var User $user */
+        $user = auth()->user();
+
+        return $user->prefers(AlertPreference::NewOrders) && $user->prefers(AlertPreference::Sound);
     }
 
     private function latestOrderId(): int

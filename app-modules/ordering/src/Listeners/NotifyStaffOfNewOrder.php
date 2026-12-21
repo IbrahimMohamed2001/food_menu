@@ -2,6 +2,7 @@
 
 namespace Modules\Ordering\Listeners;
 
+use App\Enums\AlertPreference;
 use App\Models\User;
 use App\Support\Money;
 use Filament\Actions\Action;
@@ -15,7 +16,8 @@ use Modules\Ordering\Filament\Resources\Orders\OrderResource;
 use Modules\Ordering\Models\Order;
 
 /**
- * Puts every new order in the notification bell of administrators and order operators.
+ * Puts every new order in the notification bell of administrators and order operators, except the
+ * accounts that switched off new-order alerts (M11).
  *
  * Notifications are written immediately rather than queued, so they arrive even when
  * no queue worker is running.
@@ -37,8 +39,11 @@ class NotifyStaffOfNewOrder
         $order->loadMissing(['room', 'items']);
 
         // A hotel has only a handful of staff accounts. Filtering in PHP keeps
-        // canProcessOrders() the single place that decides who handles orders.
-        $recipients = User::query()->get()->filter(fn (User $user): bool => $user->canProcessOrders());
+        // canProcessOrders() the single place that decides who handles orders, and
+        // prefers() the one that applies the hotel's defaults to each account.
+        $recipients = User::query()->get()->filter(
+            fn (User $user): bool => $user->canProcessOrders() && $user->prefers(AlertPreference::NewOrders),
+        );
 
         $itemCount = $order->items->sum('quantity');
 

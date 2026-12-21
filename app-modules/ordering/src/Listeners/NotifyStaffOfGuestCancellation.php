@@ -2,6 +2,7 @@
 
 namespace Modules\Ordering\Listeners;
 
+use App\Enums\AlertPreference;
 use App\Models\User;
 use App\Support\Money;
 use Filament\Actions\Action;
@@ -16,7 +17,8 @@ use Modules\Ordering\Models\Order;
 
 /**
  * Tells administrators and order operators, in the notification bell, that a guest cancelled
- * their pending order, so the kitchen does not start on it.
+ * their pending order, so the kitchen does not start on it. Accounts that switched off
+ * guest-cancellation alerts are left out (M11).
  *
  * Like the new-order notification, it is written immediately rather than queued, and a failure
  * is reported instead of thrown, because the cancellation is already saved.
@@ -34,7 +36,9 @@ class NotifyStaffOfGuestCancellation
     {
         $order->loadMissing(['room', 'items']);
 
-        $recipients = User::query()->get()->filter(fn (User $user): bool => $user->canProcessOrders());
+        $recipients = User::query()->get()->filter(
+            fn (User $user): bool => $user->canProcessOrders() && $user->prefers(AlertPreference::GuestCancellations),
+        );
 
         $itemCount = $order->items->sum('quantity');
 

@@ -4,6 +4,7 @@
     blocked and the Enable sound button shows. Any click or key press on the page also enables it.
     Chrome keeps it enabled on the pages staff open by clicking a link, but blocks it again after a
     reload or a typed address, until the next click.
+    Accounts that switched off the sound or new-order alerts never get the button (M11).
 --}}
 <div
     wire:poll.10s.keep-alive="checkForNewOrders"
@@ -67,16 +68,18 @@
     }"
     x-on:new-order-arrived.window="chime()"
 >
-    <div x-show="isBlocked" x-cloak>
-        <x-filament::button
-            x-ref="enableButton"
-            x-on:click="enableSound(true)"
-            color="warning"
-            size="sm"
-            icon="heroicon-o-speaker-wave"
-            tooltip="Plays a sound when a new order arrives"
-        >
-            Enable sound
-        </x-filament::button>
-    </div>
+    @if ($chimes)
+        <div x-show="isBlocked" x-cloak>
+            <x-filament::button
+                x-ref="enableButton"
+                x-on:click="enableSound(true)"
+                color="warning"
+                size="sm"
+                icon="heroicon-o-speaker-wave"
+                tooltip="Plays a sound when a new order arrives"
+            >
+                Enable sound
+            </x-filament::button>
+        </div>
+    @endif
 </div>
