@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\BackupTrigger;
+use App\Models\BackupSetting;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Process;
@@ -53,12 +55,21 @@ it('rejects an unknown trigger', function () {
     expect(Storage::disk('backups')->allFiles())->toBeEmpty();
 });
 
-it('runs the nightly backup at 03:00 in the hotel time zone', function () {
+it('runs the nightly backup at the time set in Settings, on the hotel\'s clock', function (string $hotelTime, bool $isDue) {
+    config(['app.display_timezone' => 'Africa/Cairo']);
+    BackupSetting::current()->update(['nightly_time' => '02:00']);
+    $this->travelTo(CarbonImmutable::parse($hotelTime, 'Africa/Cairo'));
     $events = collect(app(Schedule::class)->events())
         ->filter(fn (Event $event): bool => str_contains($event->command, 'app:backup'));
 
-    expect($events)->toHaveCount(1)
-        ->and($events->first()->command)->toContain("--trigger='".BackupTrigger::Nightly->value."'")
-        ->and($events->first()->expression)->toBe('0 3 * * *')
-        ->and($events->first()->timezone)->toBe(config('app.display_timezone'));
-});
+    $runsNow = $events->sole()->isDue(app()) && $events->sole()->filtersPass(app());
+
+    expect($events->sole()->command)->toContain("--trigger='".BackupTrigger::Nightly->value."'")
+        ->and($runsNow)->toBe($isDue);
+})->with([
+    'at 02:00' => ['2026-12-20 02:00:00', true],
+    'late in the minute' => ['2026-12-20 02:00:59', true],
+    'a minute later' => ['2026-12-20 02:01:00', false],
+    'at the default 03:00' => ['2026-12-20 03:00:00', false],
+    'at 02:00 UTC' => ['2026-12-20 04:00:00', false],
+]);
