@@ -1,7 +1,7 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, and M10 on 2026-12-20. Next: the pilot.
+**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, M10 on 2026-12-20 and M11 on 2026-12-21. Next: the pilot.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
@@ -10,6 +10,7 @@
 
 | Date | Change |
 | --- | --- |
+| 2026-12-21 | M11 (Hotel profile, settings and staff preferences) finished. The new `hotel` module holds the hotel's name and logo, which the panel shows instead of the application's and `GET /hotel` gives the tablet before pairing (§7.3). One Settings screen has a section for each area, each with its own Save: My preferences, where administrators and order operators switch off the sound and alerts they do not want, and, for administrators, Hotel profile and Backup settings, with the nightly backup time and the disk warning levels (§9.1, §9.3). Alert defaults set by administrators were dropped: every alert is on until an account switches it off (§18.4 B question 19). |
 | 2026-12-20 | M10 (Installation package) finished. A hotel server runs the system from one Docker Compose setup with `./food-menu`: install, update and rollback, backup, restore, and import of a downloaded backup. Administrators manage the backups on a Backups page and get toast warnings, for the disk once it is 80% full with less than 10 GB free. A backup must leave 2 GB free. Release tags build, test and publish the images (§9, §16, §17.2). |
 | 2026-12-17 | M10 changed. HTTPS, with the hotel's name and its certificate, moves to Phase 4 until the company decides on a domain, and the pilot runs over plain HTTP until then (§2.3). Backups stay on the server: nightly, before every update and on demand. Administrators download and delete them from the panel, and are warned when a backup fails or the disk fills up. Encrypted backups move to Phase 4, and the usual on-premises server is a CM5 device (§17.2, §18.4 B). |
 | 2026-12-17 | Phase 2 extended. M11 gains staff preferences: each account chooses its alerts, including browser notifications that still work after a reload, from defaults set by administrators. The new M12 reminds staff of orders that stay too long in one status. Charges, working hours and reports become M13–M15 (§17.2, §18.4 B). |
@@ -68,7 +69,7 @@ All hotels use the same product codebase, but each hotel has its own:
 - Filament administration panel.
 - Tablets, device credentials and pairings.
 - Menu, categories, rooms, staff and orders.
-- Operational settings (currency, display timezone, ordering pause) and, later, integrations.
+- Operational settings (currency, display timezone, ordering pause, the hotel profile and the backup settings) and, later, integrations.
 
 A hotel installation serves one hotel only. The database therefore has no `hotel_id` columns and no cross-hotel tenant filtering. This is product-level multi-customer support, not a shared multi-tenant database.
 
@@ -218,11 +219,11 @@ Microservices are not recommended for the MVP. They would add deployment, commun
 
 | Module | Location | Responsibility | Delivery |
 | --- | --- | --- | --- |
-| Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin`. Backups of the whole installation, since M10: they cover every module's data | Phase 1 |
+| Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin`. Backups of the whole installation, since M10: they cover every module's data. Since M11, the Settings page and the list of its sections, the backup settings, and each account's alert preferences | Phase 1 |
 | Rooms | `app-modules/rooms` | Rooms, tablets (devices), pairing codes, device authentication, `/devices` API | Phase 1 |
 | Menu | `app-modules/menu` | Categories, items, availability, `/menu` API | Phase 1 |
 | Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, new-order notifications, `/orders` API | Phase 1 |
-| Hotel | future module | Hotel profile (name and logo), and later the hotel's languages | Phase 2 (M11) |
+| Hotel | `app-modules/hotel` | Hotel profile (name and logo), the panel's brand, `/hotel` API, and later the hotel's languages | Phase 2 (M11) |
 | Payments | future module | Accepted payment methods, payment preference and payment recording | Phase 4 |
 | Integrations | future module | PMS, kitchen and webhook connections | Phase 4 |
 
@@ -232,11 +233,14 @@ Microservices are not recommended for the MVP. They would add deployment, commun
 app/                              core, shared by every module
 ├─ Actions/Backups/                         CreateBackup, RestoreBackup (M10)
 ├─ Console/Commands/                        app:create-admin, app:backup, app:restore-backup, app:import-backup
-├─ Enums/                                   StaffRole · BackupTrigger · BackupStatus
+├─ Enums/                                   StaffRole · BackupTrigger · BackupStatus · AlertPreference
 ├─ Filament/Pages/Backups.php               "Backups" screen (administrators only)
+├─ Filament/Pages/Settings.php              "Settings" screen: the sections the account may use (M11)
+├─ Filament/Settings/                       SettingsSection, SettingsSections, My preferences, Backup settings (M11)
 ├─ Filament/Resources/Users/                "Staff" screen (administrators only)
 ├─ Http/                                    backup download, backup warnings
-├─ Models/User.php                          role, panel access
+├─ Models/User.php                          role, panel access, alert preferences
+├─ Models/BackupSetting.php                 single-row backup settings (M11)
 ├─ Policies/UserPolicy.php
 ├─ Providers/Filament/AdminPanelProvider.php
 └─ Support/
@@ -250,7 +254,8 @@ deploy/                           the installation package (M10)
 app-modules/
 ├─ rooms/      Modules\Rooms
 ├─ menu/       Modules\Menu
-└─ ordering/   Modules\Ordering
+├─ ordering/   Modules\Ordering
+└─ hotel/      Modules\Hotel
    each module:
    ├─ composer.json
    ├─ routes/                    versioned API routes
@@ -258,14 +263,14 @@ app-modules/
    ├─ src/
    │  ├─ Models, Actions, Enums, Events, Listeners, Exceptions, Policies, Providers
    │  ├─ Http/{Controllers/Api/V1, Requests, Resources, Middleware}
-   │  ├─ Filament/Resources
+   │  ├─ Filament/Resources, Filament/Settings (its sections of the Settings screen)
    │  └─ <Name>Plugin.php        registers the module's Filament resources
    └─ tests/
 ```
 
 ### 4.3 Module rules
 
-- **Dependency direction:** `ordering` depends on `menu`, `rooms` and core. `menu` depends on `rooms` only for the tablet-authentication middleware (`EnsureDeviceIsActive`), and `rooms` depends only on core. Nothing in `rooms` or `menu` references `ordering`. For example, a room that has orders cannot be deleted because of the `orders.room_id` foreign key. The Rooms screen does not look for orders. It catches the database's refusal (any integrity-constraint error, SQLSTATE class `23`) and tells staff that the room has order history and should be deactivated instead.
+- **Dependency direction:** `ordering` depends on `menu`, `rooms` and core. `menu` depends on `rooms` only for the tablet-authentication middleware (`EnsureDeviceIsActive`), and `rooms` and `hotel` depend only on core. Nothing in `rooms` or `menu` references `ordering`, and nothing references `hotel`. For example, a room that has orders cannot be deleted because of the `orders.room_id` foreign key. The Rooms screen does not look for orders. It catches the database's refusal (any integrity-constraint error, SQLSTATE class `23`) and tells staff that the room has order history and should be deactivated instead.
 - **Ordering status in the menu:** the menu API reports whether ordering is paused without knowing about orders. The `menu` module defines the `ReportsOrderingStatus` contract with an always-open fallback, and the `ordering` module binds `DatabaseOrderingStatus`, which reads `food_ordering_settings`.
 - **Declared dependencies:** each module lists the modules it depends on in its own `composer.json`.
 - **Filament:** each module ships a plugin (for example `OrderingPlugin`) that discovers its resources. The module's service provider registers that plugin with `Panel::configureUsing()`, so the admin panel provider never changes when a module is added. The call belongs in the provider's `register()` method: Filament builds the panels while its own service provider boots, which happens before the modules boot.
@@ -324,15 +329,38 @@ Installation-level configuration, set once per hotel in `.env`:
 
 Staff toggle this row with **Pause ordering / Resume ordering** on the Orders screen. Until kitchen hours arrive (M14, §5.8), this switch is how a hotel stops orders at night.
 
-The hotel profile arrives in Phase 2 (M11, §17.2) as a single-row table in a new `hotel` module, holding only the hotel's name and logo. Do not add settings for hypothetical features. Add them when a real feature and use case exist.
+Since M11, administrators change the other settings on the **Settings** screen (§9.1). Each of its sections edits one single-row table, created with its defaults at first use:
+
+#### `hotel_profiles` (single row, `hotel` module)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint | Primary key. |
+| `name` | string(100) | Starts as the name typed at installation (`APP_NAME`). |
+| `logo` | string, nullable | Path on the public disk, under `hotel/`. A replaced or removed logo is deleted from the disk. |
+| `created_at`, `updated_at` | timestamps | |
+
+#### `backup_settings` (single row, core)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint | Primary key. |
+| `nightly_time` | string(5), default `03:00` | `HH:MM` on the hotel's clock (`APP_DISPLAY_TIMEZONE`). |
+| `nightly_time_changed_at` | timestamp, nullable | When an administrator last changed the time, so a backup due at the new time before the change is not reported as missing. |
+| `disk_warning_percent` | unsigned tinyint, default `80` | 50–99. |
+| `disk_warning_free_gigabytes` | unsigned integer, default `10` | 3–100,000, above the fixed 2 GB that a backup must leave free (`config/backups.php`). |
+| `created_at`, `updated_at` | timestamps | |
+
+Do not add settings for hypothetical features. Add them when a real feature and use case exist.
 
 ### 5.2 Staff (core)
 
-`users` (Laravel default table) with one added column:
+`users` (Laravel default table) with two added columns:
 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `role` | string(32), default `order_operator` | `admin`, `menu_manager` or `order_operator` (`App\Enums\StaffRole`). The default is the least privileged role. |
+| `preferences` | json, nullable | Only the alerts the account switched off, such as `{"sound": false}`, keyed by `App\Enums\AlertPreference`. Every other alert is on (M11, §9.3). |
 
 The standard Laravel `notifications` table stores the admin panel's database notifications.
 
@@ -666,6 +694,7 @@ All endpoints are under `/api/v1`, exchange JSON, and expect `Accept: applicatio
 
 | Method | Path | Module | Auth | Rate limit | Purpose |
 | --- | --- | --- | --- | --- | --- |
+| `GET` | `/hotel` | hotel | none | 120/min per IP | The hotel's name and logo, also before pairing (§7.3). |
 | `POST` | `/devices/pair` | rooms | none | 5/min per IP | Exchange a one-time pairing code for a device token. |
 | `GET` | `/devices/me` | rooms | device | 120/min | The tablet's name and room. Also its heartbeat, every 5 minutes. |
 | `GET` | `/menu` | menu | device | 120/min | Ordering status, currency, categories and items. |
@@ -684,6 +713,19 @@ The general `api` rate limiter, 120 requests a minute per device (or per IP befo
 - A staff member's browser session can never authenticate an API request (`sanctum.guard` is empty).
 
 ### 7.3 Pairing
+
+**Before pairing (M11):** `GET /api/v1/hotel` answers without a token. Once the installer has typed the backend URL, the tablet shows "Connected to Nile Hotel" with the logo before it asks for the pairing code, so a wrong URL is noticed at once. It also shows the logo in the menu header.
+
+```json
+{
+  "data": {
+    "name": "Nile Hotel",
+    "logo_url": "http://192.168.1.10/storage/hotel/Qra8APrKJAc1cvHTqoZGkuXH.png"
+  }
+}
+```
+
+`logo_url` is `null` while the hotel has no logo. Like the menu's photos, it starts with the address the request came in on (§7.4), and a new logo gets a new link. The response carries an `ETag`, and sending it back in `If-None-Match` gets an empty `304 Not Modified` while the profile is unchanged.
 
 `POST /api/v1/devices/pair`. The code is accepted in any case and with or without the dash.
 
@@ -875,7 +917,7 @@ Every Phase 2 change is additive. Existing fields and endpoints keep their meani
 
 | Milestone | Change |
 | --- | --- |
-| M11 | `GET /hotel`, without a token, returns the hotel's name and logo URL. |
+| M11 | Delivered: `GET /hotel`, without a token, returns the hotel's name and logo URL (§7.3). |
 | M13 | `/menu` gains `charges`. The new `POST /orders/preview` returns an order's totals without saving it. Order totals include the configured charges, and the order payload gains `prices_include_tax`, so the tablet shows the tax as added or as included. |
 | M14 | Closed categories, and items that are only in closed categories, are left out of `/menu`, as inactive ones are. Outside kitchen hours, `ordering.enabled` is `false` and `ordering.message` is the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with `items.N.menu_item_id`. |
 
@@ -939,9 +981,10 @@ Filament is the hotel-facing administration interface at `/admin`.
 | Menu items | Menu | Administrator, Menu manager. Order operator for the sold-out switch only. | Create and edit items with image, price, categories and preparation time. Sold-out toggle in the list. Archive and restore. Order operators see the list with the **Available** switch and nothing else. |
 | Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Each room's tablet as **Online** or **Offline** (no contact for 15 minutes, or none since pairing), with its last contact and app version, and a **Tablet** filter: Online, Offline or Not paired. Pair tablet, Unpair tablet. **Pair tablet** opens a dialog with the code in large type, a Copy button (it reads "Copied" for 3 s, and also works over plain http), its expiry time, and a warning when the room already has a tablet. While the code waits to be used, the dialog checks every 3 s and switches to "Tablet paired", "expired", or "no longer works" (a newer code was issued). |
 | Staff | Hotel | Administrator | Create and edit staff accounts and roles. |
-| Backups | Hotel | Administrator | The backups on the server, newest first: when each was taken, what took it (Nightly, Before an update or Manual), its status, size and, for a failure, the reason. How full the server's disk is. **Back up now**, **Download** (streamed from disk, named after the hotel and its local time, such as `nile-hotel-backup-2026-12-20-0300.zip`), **Delete** with confirmation, and **Delete selected**. The newest successful backup has no Delete and cannot be selected, so there is always one to restore (M10). |
+| Backups | Hotel | Administrator | The backups on the server, newest first: when each was taken, what took it (Nightly, Before an update or Manual), its status, size and, for a failure, the reason. How full the server's disk is. **Back up now**, **Download** (streamed from disk, named after the hotel's name typed at installation and its local time, such as `nile-hotel-backup-2026-12-20-0300.zip`), **Delete** with confirmation, and **Delete selected**. The newest successful backup has no Delete and cannot be selected, so there is always one to restore (M10). |
+| Settings | Hotel, last item | Administrator, Order operator | One screen of sections, each with its own **Save** (M11). **My preferences**, "only for your account": the Sound, New orders and Guest cancellations switches (§9.3). For administrators only, "for the whole hotel": **Hotel profile**, the name and the logo (PNG, JPEG or WebP, up to 2 MB, no SVG), which the tablets show and the panel shows instead of the name, also on the login page, with the name in the browser tab; and **Backup settings**, the nightly backup's time on the hotel's clock (03:00 until changed) and the two disk warning levels (80% full and less than 10 GB free). Leaving the screen with unsaved changes asks first. Saving the hotel profile does not reload the screen, and the top bar shows the new name and logo from the next page on. Menu managers do not see it. |
 
-There is no separate Devices screen: tablet status lives on the Rooms screen. There is no separate Settings page either: the ordering pause lives on the Orders screen. Restoring a backup is a command on the server, not a panel action, because the panel cannot safely replace its own database while it runs (M10).
+There is no separate Devices screen: tablet status lives on the Rooms screen. The ordering pause stays on the Orders screen rather than in Settings, because staff use it every day. Restoring a backup is a command on the server, not a panel action, because the panel cannot safely replace its own database while it runs (M10).
 
 ### 9.2 Order screen
 
@@ -958,15 +1001,17 @@ There is no separate Devices screen: tablet status lives on the Rooms screen. Th
 
 ### 9.3 Notifications
 
-Every new order, and every order a guest cancels from the tablet, sends a database notification to administrators and order operators. The bell in the panel checks for new ones every 15 seconds and links straight to the order.
+Every new order, and every order a guest cancels from the tablet, sends a database notification to administrators and order operators, except the accounts that switched that alert off (M11, below). The bell in the panel checks for new ones every 15 seconds and links straight to the order.
 
 - The notification reads **New order #1042**, then "Room 305 · 3 items · EGP 251.00", with a **View order** button that opens the order and marks the notification as read. The link is relative (`/admin/orders/1042`), so it works whichever host name staff use to reach the panel.
 - A guest's cancellation reads **Order #1042 cancelled by the guest**, with the same summary line and button, so the kitchen does not start on it (M8).
 - Notifications are written immediately rather than queued, so they arrive without a queue worker. Filament queues them by default.
 - A notification failure is logged, and the guest's order still succeeds (§11.1).
 - **Sound (M9):** a short two-tone chime plays for every new order, on whatever page administrators and order operators have open, even while the panel's tab is in the background. The `NewOrderAlert` Livewire component sits next to the bell and checks every 10 seconds. The last order it chimed for is kept in the staff member's session, so an order that arrives while they move to another page still chimes, and two open tabs chime only once. The chime is made with the Web Audio API, so there is no audio file.
+- **Preferences (M11):** on the **Settings** screen, under **My preferences**, each administrator and order operator chooses whether the account gets the chime (**Sound**), new-order notifications and the chime (**New orders**), and guest-cancellation notifications (**Guest cancellations**). Every alert is on until the account switches it off, and the account stores only the alerts it switched off. Menu managers get no alerts and see no preferences. Order reminders join the list in M12.
+- An account with the sound or new orders off hears no chime and gets no **Enable sound** button. `NewOrderAlert` still sits on its pages and follows the orders, so switching the sound back on does not chime for orders that arrived meanwhile, and its check reads the preferences each time, so a change silences a tab that is already open.
 - Browsers play sound only after a click or key press on the page. Until then the panel shows an **Enable sound** button next to the bell, and clicking it plays the chime once as a test. Any other click or key press enables the sound too. Chrome keeps the sound enabled on pages opened by clicking a link, so the button usually shows once per tab, but blocks it again after a reload or a typed address, until the next click. A new order that arrives while the sound is blocked does not chime, and the button stays visible.
-- **Backup warnings (M10):** administrators get a toast notification on the panel's pages when the nightly backup failed (with the reason), when it had not run an hour after its time, and when the server's disk is 80% full and has less than 10 GB free, so a large disk with room to spare does not warn. Each warning stays until it is closed, has an **Open Backups** button, and shows once per session. A new failure shows again. Only full page loads check, not Livewire's polls. An installation newer than the last nightly time is not warned that it missed it.
+- **Backup warnings (M10):** administrators get a toast notification on the panel's pages when the nightly backup failed (with the reason), when it had not run an hour after its time, and when the server's disk reaches both levels administrators set on the **Settings** screen, 80% full and less than 10 GB free until changed, so a large disk with room to spare does not warn. Each warning stays until it is closed, has an **Open Backups** button, and shows once per session. A new failure shows again. Only full page loads check, not Livewire's polls. An installation newer than the last nightly time is not warned that it missed it, and neither is a backup that was due at a new time before an administrator chose it.
 - The navigation badge with the pending count refreshes only when staff move to another page. The bell and the Orders list poll by themselves. A dedicated Kitchen Display System can later provide a focused kitchen workflow without making the admin panel responsible for every operational need.
 
 ---
@@ -1271,7 +1316,7 @@ The order puts daily operation first. M7 settles Phase 1's loose ends on the Ord
 | M9 | Staff alerts and tablet health | A sound for every new order. Online and offline tablets, with their app versions. | — |
 | M10 | Installation package | One Docker Compose setup with install and update commands, and backups on the server that administrators manage from a Backups page. | — |
 | — | Pilot | One hotel runs the system with real guests and staff. | M10 |
-| M11 | Hotel profile, settings and staff preferences | The hotel's name and logo on the tablet and in the panel. A Settings group for later milestones, starting with the backup settings: the nightly backup time and the disk warning levels. Each account's alert preferences, from defaults set by administrators. | — |
+| M11 | Hotel profile, settings and staff preferences | The hotel's name and logo on the tablet and in the panel. A Settings screen for later milestones, starting with the backup settings: the nightly backup time and the disk warning levels. Each account's alert preferences. | — |
 | M12 | Order reminders | Reminders for orders that stay too long in one status, and a Late badge on the Orders list. | M11 |
 | M13 | Service charge, tax and delivery fee | Configured charges, with prices with or without tax, rate snapshots on orders and exact totals in the cart. | M11 |
 | M14 | Working hours | Category hours, such as a breakfast menu, and kitchen hours. | M11 |
@@ -1373,17 +1418,38 @@ After M10, one hotel runs the system with real guests and staff. Its feedback ma
 
 **Why:** gives the tablet and the panel the hotel's identity, gives later milestones one place for settings that administrators change, and lets each staff account choose how the panel alerts it.
 
-- **Hotel profile page** (Administrators): the hotel's name and logo, and nothing more until a screen needs it (§18.4 B). The admin panel shows them instead of the application name.
+**Changed 2026-12-21:** one Settings screen with a section for each area replaces the Settings group and its pages, My preferences moved there from the profile page, which keeps only personal details, and the Alert defaults page was dropped: every alert is on until an account switches it off (§18.4 B question 19).
+
+- **Hotel profile** (Settings screen, administrators): the hotel's name and logo, and nothing more until a screen needs it (§18.4 B). The admin panel shows them instead of the application name.
 - **Tablet:** after the installer types the backend URL, the tablet shows "Connected to <hotel name>" with the logo before it asks for the pairing code, so a wrong URL is noticed at once. This needs `GET /api/v1/hotel`, which answers without a token and returns only the name and the logo. The tablet also shows the logo in the menu header.
-- **Settings navigation group:** each module keeps its settings in its own single-row table, as `ordering` already does for the pause switch, and adds its own page to a **Settings** group: Hotel profile, Alert defaults and Backups (M11), Order reminders (M12), Charges (M13) and Kitchen hours (M14). No settings package is needed.
-- **My preferences** (every staff account, on the profile page in the user menu, where staff change their password):
+- **Settings screen:** one screen, the last item of the Hotel group, with a section for each area and a Save button in each. Each module keeps its settings in its own single-row table, as `ordering` already does for the pause switch, and adds its own section: My preferences, Hotel profile and Backup settings (M11), Order reminders (M12), Charges (M13) and Kitchen hours (M14). Once the screen grows long, around M13, its sections become tabs. No settings package is needed.
+- **My preferences** (Settings screen, administrators and order operators, the staff who get alerts):
   - **Sound** for alerts, on or off. A manager's laptop in a meeting does not have to chime.
   - **Browser notifications** moved to Phase 4, with HTTPS: browsers allow them only on secure pages (§18.4 B question 29).
   - **Which alerts** the account gets: new orders, guest cancellations and order reminders (M12).
-- **Alert defaults** (Settings, Administrators): the starting value of each preference for every account. An account stores only the preferences it changed, in a `preferences` column on `users`, so a new default reaches everyone who has not changed it. Hotel-wide settings, such as the reminder times (M12), are not preferences, and only administrators change them.
-- **Backups** (Settings, Administrators): the time of the nightly backup, 03:00 hotel time until it is changed, for example to 02:00 (agreed 2026-12-17). The two disk levels that warn administrators when both are reached: 80% full and less than 10 GB free, until they are changed (agreed 2026-12-20). Until then the time is `BACKUP_NIGHTLY_TIME` in `.env` and the levels are in `config/backups.php` (M10). The 2 GB that a backup must leave free is not a setting, because it protects the database rather than tuning a warning (agreed 2026-12-20).
+- **Every alert is on** until the account switches it off. An account stores only what it switched off, in a `preferences` column on `users`. Hotel-wide settings, such as the reminder times (M12), are not preferences, and only administrators change them.
+- **Backup settings** (Settings screen, administrators): the time of the nightly backup, 03:00 hotel time until it is changed, for example to 02:00 (agreed 2026-12-17). The two disk levels that warn administrators when both are reached: 80% full and less than 10 GB free, until they are changed (agreed 2026-12-20). Until then the time is `BACKUP_NIGHTLY_TIME` in `.env` and the levels are in `config/backups.php` (M10). The 2 GB that a backup must leave free is not a setting, because it protects the database rather than tuning a warning (agreed 2026-12-20).
 - **Per account** (§18.4 B): preferences belong to the account, also where staff share one. Shared accounts are discouraged, but each hotel decides.
 - **Stays in `.env`:** `APP_CURRENCY`, because stored prices are minor units of that currency, and `APP_DISPLAY_TIMEZONE`, which is set once with the server.
+
+**Delivered 2026-12-21.** Choices made on the way, agreed in chat on 2026-12-20 and 2026-12-21 where marked:
+
+- **Logo only in the panel** (agreed): Filament shows the logo instead of the name, on the login page too, and the name stays in the browser tab and as the logo's alt text. The logo is 2.5rem high and at most 14rem wide, so a wide logo fits the top bar. SVG is refused, because the panel and the tablets show the logo from the server itself and an SVG file can carry scripts.
+- **One Settings screen** (agreed): the sections are My preferences first, which both roles see and which says "only for your account", then Hotel profile and Backup settings, which say "for the whole hotel". Filament lists items without a group at the top of the sidebar, so the screen is the last item of the Hotel group, at the bottom.
+- **Each section is its own small form:** `App\Filament\Settings\SettingsSection` is a Livewire component with its own Save, its own validation and its own permission check, on every request. Core and each module add their sections to `SettingsSections` from their service providers, so the screen never changes when a module brings a setting, and the `hotel` module adds Hotel profile without core knowing it.
+- **Unsaved changes ask first** (agreed): each section has Filament's warning of its edit pages, so leaving the screen with an unsaved change in any section asks before the browser leaves. It is on for this screen only, not for the panel's other forms.
+- **No reload after the hotel profile** (agreed): a reload would lose unsaved changes in the other sections, so the notification says that the top bar shows the new name and logo on the next page.
+- **No alert defaults** (agreed): every alert is on until the account switches it off, and `users.preferences` keeps only what was switched off. Administrators do not see which accounts switched alerts off (agreed). If a shared kitchen account turns off new orders, new orders still show on the Orders list.
+- **Preferences in core:** `AlertPreference`, `users.preferences` and My preferences are in `app/`, beside `canProcessOrders()`, which already decides who handles orders. `ordering` asks `$user->prefers(...)` for its notifications and the chime, and the `hotel` module holds only the profile.
+- **The nightly time is read when the minute comes:** the scheduler checks every minute whether it is the time set, instead of a fixed `dailyAt()`, because `routes/console.php` is read by every Artisan command, the migrations included. A new time applies without a restart. The time is stored as typed, on the hotel's clock: Filament's time picker would otherwise convert it to UTC.
+- **A new time is not a missed backup:** `nightly_time_changed_at` keeps the change, and a backup that was due at the new time before the change is not reported. Without it, moving the time from 03:00 to 13:00 at 14:30 would warn "did not run" until the next day.
+- **Limits:** the disk level is 50–99% full, and the free space 3–100,000 GB, above the fixed 2 GB that a backup must leave, or the warning would come only after backups had stopped. The browser refuses a value out of range before it is sent, and the server checks again.
+- **`BACKUP_NIGHTLY_TIME` is gone** from the installer, its `.env` and `config/backups.php`, because no release had been installed yet. `config/backups.php` keeps only the 2 GB minimum.
+- **The hotel's name starts from the installer's answer** (`APP_NAME`). Backup file names keep using `APP_NAME`, because backups are core and do not read a module.
+- **`GET /hotel` always answers `200`:** the first request creates the profile row, and Laravel answers a resource for a model created in the same request with `201 Created`. The tests found it. It also has an `ETag`, like the menu.
+- **The chime keeps following the orders when it is silent** (§9.3), instead of being left off the page, so switching the sound back on never chimes for old orders.
+- **Browser walkthrough** in headless Chrome, with the demo data in a separate database: Settings as the last sidebar item for administrators and order operators and absent for menu managers, the three sections in order for an administrator and only My preferences for an order operator, a logo saved in Hotel profile without a reload while an unsaved change in Backup settings stayed in place, the browser's "leave site?" question when leaving with that change and none once it was saved, the new logo in the top bar of the next page and in `GET /hotel`, the backup time saved as typed with the time of the change, the browser's own refusal of 2 GB, an order operator saving only `{"sound": false}` and then getting no Enable sound button, and no preferences left on the profile page. It found no problem in the application. A native time field shows the browser's 12- or 24-hour format.
+- **Not tested:** the installation package with the changed installer (the smoke test), Firefox and Safari.
 
 #### M12: Order reminders
 
@@ -1399,7 +1465,7 @@ After M10, one hotel runs the system with real guests and staff. Its feedback ma
 - **Expected preparation time:** the longest preparation time among the order's items, because the kitchen cooks them in parallel. An item without one counts as the hotel's default, 15 minutes. It is saved on the order when the order is placed, so a later menu change does not move the target. Time in a status counts from that status change in the history (§5.5).
 - **How a reminder arrives:** one notification in the bell, with the chime, for the administrators and order operators whose preferences include reminders (M11). It links to the order, where the next status is one click (§9.2). Until the status changes, the chime repeats every 5 minutes. The bell entry is not repeated, so the bell does not fill up.
 - **On the Orders list:** a late order shows a red **Late** badge, so it stands out at a glance.
-- **Order reminders page** (Settings, Administrators): the time after the expected preparation time (5 minutes), the times for Ready (10) and Out for delivery (10), the default preparation time (15) and the repeat (5).
+- **Order reminders section** (Settings screen, administrators): the time after the expected preparation time (5 minutes), the times for Ready (10) and Out for delivery (10), the default preparation time (15) and the repeat (5).
 - **No extra process:** the panel's 10-second check (§9.3) also finds late orders, so nothing new has to run at the hotel. Reminders fire only while someone has the panel open, which is the only time anyone would see them. The first check that finds a late order notifies everyone, once.
 - The API does not change.
 
@@ -1412,7 +1478,7 @@ After M10, one hotel runs the system with real guests and staff. Its feedback ma
 
 What M13 delivers:
 
-- **Charges page** (Settings, Administrators): the service charge percentage, the tax percentage and a flat delivery fee, all 0 until set, plus three switches: prices include tax, tax charged on the service charge, and tax charged on the delivery fee. An Egyptian hotel might set 12% service and 14% VAT, prices without tax, and tax on the service charge. A European hotel might set prices with tax and no service charge.
+- **Charges section** (Settings screen, administrators): the service charge percentage, the tax percentage and a flat delivery fee, all 0 until set, plus three switches: prices include tax, tax charged on the service charge, and tax charged on the delivery fee. An Egyptian hotel might set 12% service and 14% VAT, prices without tax, and tax on the service charge. A European hotel might set prices with tax and no service charge.
 - **Pricing:** one class computes every charge with the formulas in §6.2 and rounds each one once, half up, to the minor unit. Tests pin the rounding in both modes.
 - **History stays explainable:** each order stores the rates and the mode it used (`service_charge_rate` and `tax_rate` in basis points, and `prices_include_tax`), so an old order still explains its total after the settings change.
 - **Tablet:** the menu reports the charges, so the tablet can show "Prices are subject to 12% service charge and 14% VAT" or "Prices include 20% VAT". The cart shows the exact total before submitting, from a new `POST /api/v1/orders/preview`. It takes the same body as `POST /orders` and returns the totals without saving anything, so the rounding lives only on the server.
@@ -1423,7 +1489,7 @@ What M13 delivers:
 **Why:** replaces the nightly manual pause and supports a breakfast menu, the two time rules most hotels have. The design and its rules are in §5.8.
 
 - **Category hours** (Menu managers, Administrators): the category form gets a **Serving hours** section, with **All day** (the default) or **Set hours**. Set hours shows a list of time slots, each with its days (**Every day**, or the days ticked, because weekends differ by country) and its opening and closing times. Breakfast 06:30–10:30 from Sunday to Thursday and 07:00–11:30 on Friday and Saturday is two slots, and late night 22:00–02:00 is one slot that crosses midnight. The categories list shows each category's hours and whether it is open now.
-- **Kitchen hours** (Settings, Administrators): the same editor for ordering as a whole, plus the message guests see while the kitchen is closed. Outside these hours ordering is closed, exactly as if staff had paused it. The Pause switch still works on top, for unplanned closures.
+- **Kitchen hours section** (Settings screen, administrators): the same editor for ordering as a whole, plus the message guests see while the kitchen is closed. Outside these hours ordering is closed, exactly as if staff had paused it. The Pause switch still works on top, for unplanned closures.
 - **Tablet:** a closed category is hidden, like an inactive one, so a guest at noon does not see the breakfast menu. An item stays visible while any of its categories is open. Outside kitchen hours, `ordering.enabled` is `false` with the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with the usual error key `items.N.menu_item_id`.
 - **Not in M14:** hours on single items (§18.4 B), and date exceptions such as holidays (Phase 5).
 
@@ -1456,7 +1522,7 @@ What M13 delivers:
 | HTTPS | Every installation, with no HTTP mode. Each hotel has a name and a Let's Encrypt certificate that renews automatically (§2.3). Moved from M10 to Phase 4 on 2026-12-17, until the company decides on a domain (§18.4 B question 27). Installations, the pilot included, run over plain HTTP until then (question 25). |
 | Internet | An installation requirement, on-premises too. On-premises tablets keep working over the local network during an outage. |
 | Image storage | The server's own disk, in the cloud too. Images are part of every backup. API links to images start with the address the request came in on (M7, §7.4). |
-| Backups | On the server only, with no cloud storage. Nightly, before every update and on demand, kept until an administrator deletes them, except the newest successful one. Administrators download and delete them from a Backups page, and get a toast warning when the nightly backup fails or the disk is 80% full with less than 10 GB free. A backup that would leave less than 2 GB free is skipped. `./food-menu restore` restores one, and `./food-menu import` brings a downloaded one to a new server (M10). The backup time and the two warning levels become settings in M11. Encrypted backups are Phase 4 (agreed 2026-12-17 and 2026-12-20). |
+| Backups | On the server only, with no cloud storage. Nightly, before every update and on demand, kept until an administrator deletes them, except the newest successful one. Administrators download and delete them from a Backups page, and get a toast warning when the nightly backup fails or the disk is 80% full with less than 10 GB free. A backup that would leave less than 2 GB free is skipped. `./food-menu restore` restores one, and `./food-menu import` brings a downloaded one to a new server (M10). Administrators set the backup time and the two warning levels on the Settings screen (M11). Encrypted backups are Phase 4 (agreed 2026-12-17 and 2026-12-20). |
 | Releases | A version tag builds the application image for amd64 and arm64 in GitHub Actions, installs the amd64 image with the smoke test, and only then publishes it on ghcr.io. Each hotel runs a pinned release and moves with `./food-menu update` (M10). |
 | On-premises hardware | Usually a device built on the Raspberry Pi Compute Module 5 (CM5), with its built-in eMMC storage and a clock battery. Images are built for arm64 and amd64, and tested in CI on amd64 only (agreed 2026-12-17). |
 | Architecture | Modular monolith with InterNACHI/Modular: core plus the `rooms`, `menu` and `ordering` modules. |
@@ -1474,7 +1540,8 @@ What M13 delivers:
 | Ordering on/off | Pause/Resume ordering switch with an optional guest-facing message. |
 | Staff notifications | Written immediately, with no queue worker. Writing them takes a few milliseconds, and orders placed at the same moment write their own rows without conflict. A queue worker would be one more process at every hotel, and while it was stopped staff would hear of no new orders (agreed 2026-12-15). |
 | Notification failures | Logged, and never fail the guest's order (`rescue()` in the listener): the order is already saved, and an error would make the guest order again (agreed 2026-12-15). |
-| Notification recipients | Every staff account for which `canProcessOrders()` is true, so one place decides who handles orders (agreed 2026-12-15). |
+| Notification recipients | Every staff account for which `canProcessOrders()` is true, so one place decides who handles orders (agreed 2026-12-15). Since M11, only those whose preferences include that alert (`prefers()`). |
+| Settings | One Settings screen, with a section for each area and a Save in each, every section with its own single-row table. Administrators see every section, order operators only My preferences, and menu managers do not see the screen. Modules add their sections from their service providers. Leaving with unsaved changes asks first. The ordering pause stays on the Orders screen (M11, agreed 2026-12-21). |
 | New-order sound | A chime for every new order on every panel page, for administrators and order operators, with an **Enable sound** button while the browser blocks sound (M9, §9.3). |
 | Tablet status | Online when the tablet made contact in the last 15 minutes, from a 5-minute heartbeat. The Rooms screen shows it with the last contact and the app version (M9). |
 | Orders screen | One click for each forward step, from a button for the usual next step on each row, with the other allowed statuses in a menu beside it. Mark delivered asks for confirmation, and reject and cancel ask for the reason. Active and Pending list the oldest first (M7, §9.2). |
@@ -1493,8 +1560,8 @@ What M13 delivers:
 | Payment gateway | Not planned. |
 | Payment methods and preference | Phase 4, moved from Phase 2 on 2026-12-15. Cash, POS card and room charge are all possible (§5.9). |
 | Idempotency keys | Delivered in M8: an optional `Idempotency-Key` header, one UUID per checkout, unique per tablet (§6.3). |
-| Hotel profile | Phase 2, M11. The name and logo only. |
-| Staff preferences | Phase 2, M11. Per account: the alert sound and which alerts, from defaults set by administrators (agreed 2026-12-17). Browser notifications come with HTTPS in Phase 4. |
+| Hotel profile | Delivered in M11: the name and logo only, in the Hotel profile section of the Settings screen. The panel shows the logo instead of the name, and `GET /hotel` gives both to the tablet before pairing (agreed 2026-12-20). |
+| Staff preferences | Delivered in M11. Per account: the sound and which alerts, as switches under My preferences on the Settings screen. Every alert is on until the account switches it off, and the account stores only what it switched off. Administrators do not see other accounts' choices (agreed 2026-12-17, 2026-12-20 and 2026-12-21). Browser notifications come with HTTPS in Phase 4. |
 | Order reminders | Phase 2, M12. For orders that stay too long in one status, found by the panel's own check, with no extra process (agreed 2026-12-17). |
 | Charges | Phase 2, M13. Service charge, tax and delivery fee, with prices with or without tax, chosen per hotel (§6.2). |
 | Working hours | Phase 2, M14 (§5.8). Category hours, set on the category form, and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
@@ -1563,7 +1630,7 @@ These choices were made while building the Orders screen and were agreed on 2026
 | 16 | M15 | Does the audit log use a package or our own table? | Our own table and screen. The packages record changes but bring no screen. How long entries are kept is decided when M15 starts. |
 | 17 | Phase 4 | Do menu translations use a package or our own small cast? | Decided when that work is planned: our own, unless a package's Filament forms are fully customizable. |
 | 18 | M11 | Are preferences kept per account or per computer? | Per account, also where staff share one. Shared accounts are discouraged, but each hotel decides (agreed 2026-12-17). |
-| 19 | M11 | Who decides the preference defaults? | Administrators, in Settings. Each account can change its own, and hotel-wide settings stay with administrators. |
+| 19 | M11 | Who decides the preference defaults? | Nobody since 2026-12-21: every alert is on until the account switches it off. Defaults set by administrators (agreed 2026-12-17) were dropped as a setting nobody had asked for, and can return if a hotel asks. Hotel-wide settings stay with administrators. |
 | 20 | M11 | How do alerts reach staff after a reload, when the browser blocks the panel's sound until the next click? | Through browser notifications, a personal preference. The browser keeps the permission for the site, and the computer plays its own sound. They need HTTPS, so they moved to Phase 4 (question 29). |
 | 21 | M12 | Which order reminders, and when? | Pending: the chime again every 5 minutes. Preparing: 5 minutes past the expected preparation time. Ready and Out for delivery: after 10 minutes. Administrators change every time in Settings. |
 | 22 | M12 | What is an order's expected preparation time? | The longest preparation time among its items, because they are cooked in parallel. Items without one count as 15 minutes, a hotel default. It is saved on the order when it is placed. |
