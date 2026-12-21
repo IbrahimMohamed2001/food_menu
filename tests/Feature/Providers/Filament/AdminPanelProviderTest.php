@@ -15,3 +15,19 @@ it('lets every staff role open the admin dashboard', function (string $role) {
 it('does not offer public registration', function () {
     $this->get('/admin/register')->assertNotFound();
 });
+
+it('lists Settings at the bottom of the sidebar for administrators and order operators', function (string $role) {
+    $this->actingAs(User::factory()->{$role}()->create());
+
+    $page = $this->get('/admin')->assertOk()->getContent();
+
+    preg_match_all('/<span[^>]*class="fi-sidebar-item-label"[^>]*>\s*([^<]+?)\s*<\/span>/', $page, $labels);
+
+    expect(end($labels[1]))->toBe('Settings');
+})->with(['admin', 'orderOperator']);
+
+it('hides Settings from menu managers', function () {
+    $this->actingAs(User::factory()->menuManager()->create());
+
+    $this->get('/admin')->assertOk()->assertDontSee('/admin/settings');
+});
