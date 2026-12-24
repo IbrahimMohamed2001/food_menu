@@ -39,6 +39,7 @@ class AdminPanelProvider extends PanelProvider
                 NavigationGroup::make('Orders'),
                 NavigationGroup::make('Menu'),
                 NavigationGroup::make('Hotel'),
+                NavigationGroup::make('Settings'),
             ])
             ->databaseNotifications()
             ->databaseNotificationsPollingInterval('15s')

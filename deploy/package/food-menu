@@ -215,8 +215,6 @@ CACHE_STORE=database
 # No queue worker runs, so anything queued runs at once instead of waiting.
 QUEUE_CONNECTION=sync
 MAIL_MAILER=log
-
-BACKUP_NIGHTLY_TIME=03:00
 ENV
     )
 

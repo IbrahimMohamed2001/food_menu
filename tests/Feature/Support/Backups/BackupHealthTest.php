@@ -2,6 +2,7 @@
 
 use App\Enums\BackupStatus;
 use App\Enums\BackupTrigger;
+use App\Models\BackupSetting;
 use App\Support\Backups\BackupHealth;
 use App\Support\Backups\BackupWarning;
 use Carbon\CarbonImmutable;
@@ -74,6 +75,42 @@ it('does not call a backup missing on an installation newer than the last backup
     expect(warningTitles())->toBe([]);
 });
 
+it('watches for the nightly backup at the time administrators set', function () {
+    Storage::fake('backups');
+    fakeDisk(totalBytes: 1000, freeBytes: 500);
+    atHotelTime('2026-12-19 10:00');
+    BackupSetting::current()->update(['nightly_time' => '05:30']);
+    atHotelTime('2026-12-20 09:00');
+    storeBackup(BackupTrigger::Nightly, '2026-12-20 01:00:00');
+
+    $warnings = app(BackupHealth::class)->warnings();
+
+    expect($warnings)->toHaveCount(1)
+        ->and($warnings[0]->title)->toBe('The nightly backup did not run')
+        ->and($warnings[0]->body)->toStartWith('No backup was taken at 05:30.');
+});
+
+it('does not call a backup missing that was due at a new time before an administrator chose it', function () {
+    Storage::fake('backups');
+    fakeDisk(totalBytes: 1000, freeBytes: 500);
+    atHotelTime('2026-12-20 14:30');
+    storeBackup(BackupTrigger::Nightly, '2026-12-20 01:00:00');
+    BackupSetting::current()->update(['nightly_time' => '13:00']);
+
+    expect(warningTitles())->toBe([]);
+});
+
+it('calls a backup missing that was due at the new time after an administrator chose it', function () {
+    Storage::fake('backups');
+    fakeDisk(totalBytes: 1000, freeBytes: 500);
+    atHotelTime('2026-12-20 12:00');
+    storeBackup(BackupTrigger::Nightly, '2026-12-20 01:00:00');
+    BackupSetting::current()->update(['nightly_time' => '13:00']);
+    $this->travelTo(CarbonImmutable::parse('2026-12-20 14:30', 'Africa/Cairo'));
+
+    expect(warningTitles())->toBe(['The nightly backup did not run']);
+});
+
 it('warns once the disk is 80% full and has less than 10 GB free', function (float $totalGigabytes, float $freeGigabytes, array $titles) {
     Storage::fake('backups');
     fakeDisk(totalBytes: gigabytes($totalGigabytes), freeBytes: gigabytes($freeGigabytes));
@@ -87,6 +124,19 @@ it('warns once the disk is 80% full and has less than 10 GB free', function (flo
     'a large disk 80% full with 400 GB free' => [2048, 409.6, []],
     'a large disk with exactly 10 GB free' => [2048, 10, []],
     'a large disk with under 10 GB free' => [2048, 9.9, ['The server\'s disk is 99% full']],
+]);
+
+it('warns at the disk levels administrators set', function (float $totalGigabytes, float $freeGigabytes, array $titles) {
+    Storage::fake('backups');
+    fakeDisk(totalBytes: gigabytes($totalGigabytes), freeBytes: gigabytes($freeGigabytes));
+    atHotelTime('2026-12-20 09:00');
+    storeBackup(BackupTrigger::Nightly, '2026-12-20 01:00:00');
+    BackupSetting::current()->update(['disk_warning_percent' => 90, 'disk_warning_free_gigabytes' => 150]);
+
+    expect(warningTitles())->toBe($titles);
+})->with([
+    'a small disk 81% full, under the new 90%' => [32, 6, []],
+    'a large disk 90% full, with less than the new 150 GB free' => [1000, 100, ['The server\'s disk is 90% full']],
 ]);
 
 it('tells administrators how much space is free', function () {

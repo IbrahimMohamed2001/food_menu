@@ -29,6 +29,18 @@ it('notifies administrators and order operators that the guest cancelled, with a
         ->and($operator->notifications->sole()->data['actions'][0]['url'])->toBe("/admin/orders/{$order->id}");
 });
 
+it('leaves out accounts that switched guest-cancellation alerts off', function () {
+    $switchedOff = User::factory()->orderOperator()->create(['preferences' => ['guest_cancellations' => false]]);
+    $alertsOn = User::factory()->orderOperator()->create();
+    $device = Device::factory()->create();
+    $order = Order::factory()->for($device->room)->create(['device_id' => $device->id]);
+
+    (new CancelOrderFromTablet)->execute($order, $device);
+
+    expect($switchedOff->notifications)->toHaveCount(0)
+        ->and($alertsOn->notifications)->toHaveCount(1);
+});
+
 it('still cancels the order when staff cannot be notified', function () {
     User::factory()->orderOperator()->create();
     $device = Device::factory()->create();

@@ -10,7 +10,7 @@ The full product and technical plan, including the API contract, is in [PLAN.md]
 - Filament 5 admin panel at `/admin`
 - Laravel Sanctum tokens for the tablets
 - PostgreSQL 18 for development and production. The test suite uses in-memory SQLite and can also run on PostgreSQL.
-- Modular monolith with [InterNACHI/Modular](https://github.com/InterNACHI/modular): the `rooms`, `menu` and `ordering` modules live in `app-modules/`. Staff accounts, the `Money` helper and the panel stay in `app/`.
+- Modular monolith with [InterNACHI/Modular](https://github.com/InterNACHI/modular): the `rooms`, `menu`, `ordering` and `hotel` modules live in `app-modules/`. Staff accounts, the `Money` helper and the panel stay in `app/`.
 
 ## Local setup
 
@@ -95,7 +95,7 @@ The seeder refuses to run when `APP_ENV=production`, even with `--force`. A hote
    curl http://localhost:8000/api/v1/menu -H 'Accept: application/json' -H 'Authorization: Bearer <token>'
    ```
 
-The endpoints are `GET /devices/me`, `GET /menu`, `GET /orders`, `POST /orders`, `GET /orders/{public_id}` and `POST /orders/{public_id}/cancel`, all under `/api/v1`. Their requests and responses are documented in [PLAN.md §7](PLAN.md#7-api-plan-v1).
+The endpoints are `GET /devices/me`, `GET /menu`, `GET /orders`, `POST /orders`, `GET /orders/{public_id}` and `POST /orders/{public_id}/cancel`, all under `/api/v1`. `GET /api/v1/hotel` needs no token: it returns the hotel's name and logo, which the tablet shows before pairing. Their requests and responses are documented in [PLAN.md §7](PLAN.md#7-api-plan-v1).
 
 ## Tests
 
@@ -157,10 +157,11 @@ The release workflow is separate: it runs only for version tags, as described un
 
 | Path | Contents |
 | --- | --- |
-| `app/` | Staff accounts and roles, the `Money` helper, the admin panel provider, `app:create-admin`; backups, the Backups page and their warnings |
+| `app/` | Staff accounts and roles, the `Money` helper, the admin panel provider, `app:create-admin`; backups, the Backups page and their warnings; the Settings screen with its My preferences and Backup settings sections, and each account's alert preferences |
 | `app-modules/rooms/` | Rooms, tablets and pairing codes, tablet status and app versions; the `/devices` API; tablet authentication |
 | `app-modules/menu/` | Categories and items; the `/menu` API; the demo menu |
 | `app-modules/ordering/` | Orders, the status workflow, the Pause ordering switch, staff notifications and the new-order sound; the `/orders` API |
+| `app-modules/hotel/` | The hotel profile (name and logo), its section of the Settings screen and the panel's brand; the `/hotel` API |
 | `database/seeders/` | The demo seeding entry point and the demo staff |
 | `deploy/` | The installation package (see [Installation package](#installation-package)) |
 

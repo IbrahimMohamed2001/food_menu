@@ -49,6 +49,33 @@ it('chimes only once for a new order, even with the panel open in two tabs', fun
     $secondTab->assertNotDispatched('new-order-arrived');
 });
 
+it('does not chime, or offer Enable sound, for an account with the sound or new-order alerts off', function (array $preferences) {
+    $this->actingAs(User::factory()->orderOperator()->create(['preferences' => $preferences]));
+    $alert = Livewire::test(NewOrderAlert::class);
+    Order::factory()->create();
+
+    $alert->call('checkForNewOrders');
+
+    $alert->assertNotDispatched('new-order-arrived')->assertDontSee('Enable sound');
+})->with([
+    'sound off' => [['sound' => false]],
+    'new orders off' => [['new_orders' => false]],
+]);
+
+it('does not chime for orders that arrived while the sound was off, once it is back on', function () {
+    $user = User::factory()->orderOperator()->create(['preferences' => ['sound' => false]]);
+    $this->actingAs($user);
+    $silentTab = Livewire::test(NewOrderAlert::class);
+    Order::factory()->create();
+    $silentTab->call('checkForNewOrders');
+    $user->update(['preferences' => null]);
+    $alertOnTheNextPage = Livewire::test(NewOrderAlert::class);
+
+    $alertOnTheNextPage->call('checkForNewOrders');
+
+    $alertOnTheNextPage->assertNotDispatched('new-order-arrived')->assertSee('Enable sound');
+});
+
 it('sits on every panel page for staff who handle orders', function (string $role) {
     $this->actingAs(User::factory()->{$role}()->create());
 
@@ -56,6 +83,14 @@ it('sits on every panel page for staff who handle orders', function (string $rol
 
     $response->assertOk()->assertSeeLivewire('ordering.new-order-alert');
 })->with(['admin', 'orderOperator']);
+
+it('stays on the page for an account with the sound off, so it keeps up with the orders', function () {
+    $this->actingAs(User::factory()->orderOperator()->create(['preferences' => ['sound' => false]]));
+
+    $response = $this->get('/admin');
+
+    $response->assertOk()->assertSeeLivewire('ordering.new-order-alert');
+});
 
 it('is left out for menu managers, who do not handle orders', function () {
     $this->actingAs(User::factory()->menuManager()->create());

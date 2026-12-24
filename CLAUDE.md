@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The backend of a hotel smart-room food-ordering system: a versioned JSON API (`/api/v1`) for the room tablets and a Filament 5 admin panel (`/admin`) for staff. `PLAN.md` is the product and technical plan. It holds a summary of what Phase 1 delivered (§3), the API contract (§7), the Phase 2 milestones (§17), and the agreed decisions and open questions (§18). Read the relevant sections before changing behavior, and update them in the same change when behavior changes.
 
-Domain code lives in three InterNACHI/Modular modules under `app-modules/` (`rooms`, `menu`, `ordering`). Staff accounts and roles (`App\Enums\StaffRole`), the `App\Support\Money` helper and the panel provider stay in `app/`.
+Domain code lives in four InterNACHI/Modular modules under `app-modules/` (`rooms`, `menu`, `ordering`, `hotel`). Staff accounts and roles (`App\Enums\StaffRole`), the `App\Support\Money` helper and the panel provider stay in `app/`.
 
 ## Commands
 

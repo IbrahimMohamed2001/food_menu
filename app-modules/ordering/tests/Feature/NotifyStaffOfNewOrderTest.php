@@ -31,6 +31,20 @@ it('notifies administrators and order operators about a new order, with a link t
         ->and($operator->notifications->sole()->data['actions'][0]['url'])->toBe("/admin/orders/{$order->id}");
 });
 
+it('leaves out accounts that switched new-order alerts off', function () {
+    $switchedOff = User::factory()->orderOperator()->create(['preferences' => ['new_orders' => false]]);
+    $alertsOn = User::factory()->orderOperator()->create();
+    $device = Device::factory()->create();
+    $menuItem = MenuItem::factory()
+        ->hasAttached(MenuCategory::factory(), relationship: 'categories')
+        ->create();
+
+    (new PlaceOrder)->execute($device, [['menu_item_id' => $menuItem->id, 'quantity' => 1]], null);
+
+    expect($switchedOff->notifications)->toHaveCount(0)
+        ->and($alertsOn->notifications)->toHaveCount(1);
+});
+
 it('still places the order when staff cannot be notified', function () {
     User::factory()->orderOperator()->create();
     $device = Device::factory()->create();

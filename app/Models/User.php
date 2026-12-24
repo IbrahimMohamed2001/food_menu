@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\AlertPreference;
 use App\Enums\StaffRole;
 use Database\Factories\UserFactory;
 use Filament\Models\Contracts\FilamentUser;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'role'])]
+#[Fillable(['name', 'email', 'password', 'role', 'preferences'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser
 {
@@ -31,6 +32,7 @@ class User extends Authenticatable implements FilamentUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => StaffRole::class,
+            'preferences' => 'array',
         ];
     }
 
@@ -64,5 +66,38 @@ class User extends Authenticatable implements FilamentUser
     public function canProcessOrders(): bool
     {
         return in_array($this->role, [StaffRole::Admin, StaffRole::OrderOperator], true);
+    }
+
+    /**
+     * Determine whether the account wants this alert. Every alert is on until the account switches it off.
+     */
+    public function prefers(AlertPreference $preference): bool
+    {
+        return $this->preferences[$preference->value] ?? true;
+    }
+
+    /**
+     * Set the account's alert preferences, keeping only the alerts switched off. Preferences missing
+     * from the choices stay as they were.
+     *
+     * @param  array<string, bool>  $choices  keyed by AlertPreference value
+     */
+    public function choosePreferences(array $choices): void
+    {
+        $preferences = $this->preferences ?? [];
+
+        foreach (AlertPreference::cases() as $preference) {
+            if (! array_key_exists($preference->value, $choices)) {
+                continue;
+            }
+
+            if ($choices[$preference->value]) {
+                unset($preferences[$preference->value]);
+            } else {
+                $preferences[$preference->value] = false;
+            }
+        }
+
+        $this->preferences = $preferences === [] ? null : $preferences;
     }
 }

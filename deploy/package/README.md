@@ -54,7 +54,7 @@ After the installation:
 
    | Question | Example | Notes |
    | --- | --- | --- |
-   | The hotel's name | `Nile Hotel` | Shown in the admin panel. |
+   | The hotel's name | `Nile Hotel` | Shown on the tablets and in the admin panel. Administrators can change it, and add the logo, on the **Settings** page. |
    | The currency | `EGP` | Every price is in this currency. It cannot change later. |
    | The time zone | `Africa/Cairo` | The time staff see, and the time of the nightly backup. |
    | The server's address | `192.168.1.10` | Its static IP address. |
@@ -70,16 +70,16 @@ After the installation:
 
 A backup holds the whole database and the uploaded photos, in one zip file. They are taken:
 
-- every night at 03:00, in the hotel's time zone
+- every night, at 03:00 in the hotel's time zone until administrators change the time
 - before every update
 - when an administrator chooses **Back up now** on the **Backups** page
 
-To take the nightly backup at another time, such as 02:00, change `BACKUP_NIGHTLY_TIME=03:00` in `.env` and run `./food-menu start`. A later release moves this setting to the admin panel.
+To take the nightly backup at another time, such as 02:00, change it in the admin panel, under **Backup settings** on the **Settings** page. The next backup runs at the new time, without a restart. The disk warning's two levels are there too.
 
 Backups stay on the server until an administrator deletes them. The **Backups** page in the admin panel (administrators only) lists them, downloads them and deletes old ones. Administrators see a warning there, and on every page, when:
 
 - the nightly backup failed or did not run
-- the server's disk is 80% full and has less than 10 GB free
+- the server's disk is 80% full and has less than 10 GB free (administrators can change both levels)
 
 A backup that would leave less than 2 GB free is skipped and counts as failed, because a full disk stops the database from saving orders. The newest successful backup cannot be deleted, so there is always one to restore.
 
@@ -133,4 +133,4 @@ The rollback is also there if a problem appears later, until the next update. Or
 
 - **The admin panel does not open.** Run `./food-menu status`. A service that is not `running` or `healthy` shows why in `./food-menu logs app`.
 - **Tablets cannot connect.** Check that the tablet's backend URL is `http://<address>`, with the server's current address, and that the tablet is on the same network as the server.
-- **The nightly backup did not run.** The server was off at 03:00, or the scheduler stopped. `./food-menu start` starts it again.
+- **The nightly backup did not run.** The server was off at the backup's time, or the scheduler stopped. `./food-menu start` starts it again.
