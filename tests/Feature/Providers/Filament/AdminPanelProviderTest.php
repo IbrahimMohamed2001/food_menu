@@ -16,14 +16,16 @@ it('does not offer public registration', function () {
     $this->get('/admin/register')->assertNotFound();
 });
 
-it('lists Settings at the bottom of the sidebar for administrators and order operators', function (string $role) {
+it('lists Settings in its own group at the bottom of the sidebar, for administrators and order operators', function (string $role) {
     $this->actingAs(User::factory()->{$role}()->create());
 
     $page = $this->get('/admin')->assertOk()->getContent();
 
-    preg_match_all('/<span[^>]*class="fi-sidebar-item-label"[^>]*>\s*([^<]+?)\s*<\/span>/', $page, $labels);
+    preg_match_all('/<span[^>]*class="fi-sidebar-group-label"[^>]*>\s*([^<]+?)\s*<\/span>/', $page, $groups);
+    preg_match_all('/<span[^>]*class="fi-sidebar-item-label"[^>]*>\s*([^<]+?)\s*<\/span>/', $page, $items);
 
-    expect(end($labels[1]))->toBe('Settings');
+    expect(end($groups[1]))->toBe('Settings')
+        ->and(end($items[1]))->toBe('Settings');
 })->with(['admin', 'orderOperator']);
 
 it('hides Settings from menu managers', function () {

@@ -16,16 +16,14 @@ use UnitEnum;
  * Every setting on one page (M11), as sections that each save on their own. Administrators see
  * them all, order operators only their own preferences, and menu managers do not see the page.
  *
- * It is the last item of the Hotel group, the last group, so it sits at the bottom of the
- * sidebar: Filament lists items without a group at the top.
+ * It has a Settings group of its own, the last group, so it sits at the bottom of the sidebar:
+ * Filament lists items without a group at the top.
  */
 class Settings extends Page
 {
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedCog6Tooth;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Hotel';
-
-    protected static ?int $navigationSort = 90;
+    protected static string|UnitEnum|null $navigationGroup = 'Settings';
 
     protected static ?string $title = 'Settings';
 
