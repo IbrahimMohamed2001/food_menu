@@ -1449,7 +1449,8 @@ After M10, one hotel runs the system with real guests and staff. Its feedback ma
 - **`GET /hotel` always answers `200`:** the first request creates the profile row, and Laravel answers a resource for a model created in the same request with `201 Created`. The tests found it. It also has an `ETag`, like the menu.
 - **The chime keeps following the orders when it is silent** (§9.3), instead of being left off the page, so switching the sound back on never chimes for old orders.
 - **Browser walkthrough** in headless Chrome, with the demo data in a separate database: Settings as the last sidebar item for administrators and order operators and absent for menu managers, the three sections in order for an administrator and only My preferences for an order operator, a logo saved in Hotel profile without a reload while an unsaved change in Backup settings stayed in place, the browser's "leave site?" question when leaving with that change and none once it was saved, the new logo in the top bar of the next page and in `GET /hotel`, the backup time saved as typed with the time of the change, the browser's own refusal of 2 GB, an order operator saving only `{"sound": false}` and then getting no Enable sound button, and no preferences left on the profile page. It found no problem in the application. A native time field shows the browser's 12- or 24-hour format.
-- **Not tested:** the installation package with the changed installer (the smoke test), Firefox and Safari.
+- **Smoke test** on amd64 against a local image, with the changed installer (2026-12-24): install, the admin panel and its login page, pairing, the compressed menu and its `304`, photo links, an order, a backup, its restore, and a backup right after the restore. All passed.
+- **Not tested:** the update and rollback from a previous release, because none is published yet, and Firefox and Safari.
 
 #### M12: Order reminders
 
