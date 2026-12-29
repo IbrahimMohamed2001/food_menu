@@ -11,6 +11,7 @@ use Modules\Ordering\Filament\Resources\Orders\Actions\PauseOrderingAction;
 use Modules\Ordering\Filament\Resources\Orders\Actions\ResumeOrderingAction;
 use Modules\Ordering\Filament\Resources\Orders\OrderResource;
 use Modules\Ordering\Models\FoodOrderingSetting;
+use Modules\Ordering\Models\KitchenHour;
 use Modules\Ordering\Models\Order;
 
 class ListOrders extends ListRecords
@@ -42,19 +43,25 @@ class ListOrders extends ListRecords
     }
 
     /**
-     * Tells staff, above the list, that tablets are currently refusing orders.
+     * Tells staff, above the list, that tablets are currently refusing orders, and why.
      */
     public function getSubheading(): ?string
     {
         $settings = FoodOrderingSetting::current();
 
-        if ($settings->is_enabled) {
-            return null;
+        if (! $settings->is_enabled) {
+            return filled($settings->paused_message)
+                ? "Ordering is paused. Guests see: “{$settings->paused_message}”"
+                : 'Ordering is paused. Tablets refuse new orders.';
         }
 
-        return filled($settings->paused_message)
-            ? "Ordering is paused. Guests see: “{$settings->paused_message}”"
-            : 'Ordering is paused. Tablets refuse new orders.';
+        if (! KitchenHour::weeklyHours()->isOpenNow()) {
+            return filled($settings->kitchen_closed_message)
+                ? "Outside the kitchen hours. Guests see: “{$settings->kitchen_closed_message}”"
+                : 'Outside the kitchen hours. Tablets refuse new orders.';
+        }
+
+        return null;
     }
 
     public function getTabs(): array
