@@ -24,6 +24,7 @@ use Modules\Rooms\Models\Room;
 #[Fillable([
     'room_id', 'device_id', 'status', 'status_reason', 'currency',
     'subtotal', 'tax_amount', 'service_charge', 'delivery_fee', 'total', 'notes',
+    'service_charge_rate', 'tax_rate', 'prices_include_tax',
     'expected_preparation_minutes',
 ])]
 class Order extends Model
@@ -45,6 +46,9 @@ class Order extends Model
             'service_charge' => 'integer',
             'delivery_fee' => 'integer',
             'total' => 'integer',
+            'service_charge_rate' => 'integer',
+            'tax_rate' => 'integer',
+            'prices_include_tax' => 'boolean',
             'expected_preparation_minutes' => 'integer',
             'last_reminded_status' => OrderStatus::class,
         ];

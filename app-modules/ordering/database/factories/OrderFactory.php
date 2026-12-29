@@ -28,8 +28,12 @@ class OrderFactory extends Factory
             'tax_amount' => 0,
             'service_charge' => 0,
             'delivery_fee' => 0,
+            'service_charge_rate' => 0,
+            'tax_rate' => 0,
+            'prices_include_tax' => false,
             'total' => fn (array $attributes): int => $attributes['subtotal']
-                + $attributes['tax_amount'] + $attributes['service_charge'] + $attributes['delivery_fee'],
+                + $attributes['service_charge'] + $attributes['delivery_fee']
+                + ($attributes['prices_include_tax'] ? 0 : $attributes['tax_amount']),
             'notes' => null,
             'expected_preparation_minutes' => 15,
         ];

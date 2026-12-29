@@ -48,6 +48,7 @@ class OrderResource extends JsonResource
             'service_charge' => Money::toArray($this->service_charge, $this->currency),
             'delivery_fee' => Money::toArray($this->delivery_fee, $this->currency),
             'total' => Money::toArray($this->total, $this->currency),
+            'prices_include_tax' => $this->prices_include_tax,
             'placed_at' => $this->created_at->toIso8601String(),
             'updated_at' => $this->updated_at->toIso8601String(),
             'status_history' => $this->whenLoaded(

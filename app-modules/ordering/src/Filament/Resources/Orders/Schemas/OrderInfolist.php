@@ -3,6 +3,8 @@
 namespace Modules\Ordering\Filament\Resources\Orders\Schemas;
 
 use App\Support\Money;
+use App\Support\Percentage;
+use Closure;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\RepeatableEntry\TableColumn;
 use Filament\Infolists\Components\TextEntry;
@@ -66,11 +68,16 @@ class OrderInfolist
                             ]),
                         self::amountEntry('subtotal', 'Subtotal')
                             ->visible(fn (Order $record): bool => $record->subtotal !== $record->total),
-                        self::chargeEntry('tax_amount', 'Tax'),
-                        self::chargeEntry('service_charge', 'Service charge'),
+                        self::chargeEntry('service_charge', fn (Order $record): string => self::labelWithRate('Service charge', $record->service_charge_rate)),
                         self::chargeEntry('delivery_fee', 'Delivery fee'),
+                        self::chargeEntry('tax_amount', fn (Order $record): string => self::labelWithRate('Tax', $record->tax_rate))
+                            ->hidden(fn (Order $record): bool => $record->prices_include_tax),
                         self::amountEntry('total', 'Total')
                             ->weight(FontWeight::Bold),
+                        // Below the total, because this tax is part of it and not added to it.
+                        self::chargeEntry('tax_amount', fn (Order $record): string => self::labelWithRate('Includes VAT', $record->tax_rate))
+                            ->key('included_tax_amount')
+                            ->hidden(fn (Order $record): bool => ! $record->prices_include_tax),
                     ]),
                 Section::make('Status history')
                     ->schema([
@@ -103,7 +110,7 @@ class OrderInfolist
     /**
      * An order amount in the order's own currency.
      */
-    private static function amountEntry(string $attribute, string $label): TextEntry
+    private static function amountEntry(string $attribute, string|Closure $label): TextEntry
     {
         return TextEntry::make($attribute)
             ->label($label)
@@ -112,11 +119,19 @@ class OrderInfolist
     }
 
     /**
-     * A tax or fee amount. These stay 0 until their rules exist (Phase 2), so they only show when charged.
+     * A tax or fee amount. It only shows when charged.
      */
-    private static function chargeEntry(string $attribute, string $label): TextEntry
+    private static function chargeEntry(string $attribute, string|Closure $label): TextEntry
     {
         return self::amountEntry($attribute, $label)
             ->visible(fn (Order $record): bool => $record->{$attribute} > 0);
+    }
+
+    /**
+     * Such as "Service charge (12%)", with the rate the order was priced with.
+     */
+    private static function labelWithRate(string $label, int $basisPoints): string
+    {
+        return sprintf('%s (%s)', $label, Percentage::format($basisPoints));
     }
 }
