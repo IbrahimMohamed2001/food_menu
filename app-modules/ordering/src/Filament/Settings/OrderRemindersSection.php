@@ -34,7 +34,7 @@ class OrderRemindersSection extends SettingsSection
         return 25;
     }
 
-    protected function getHeading(): string
+    public static function getHeading(): string
     {
         return 'Order reminders';
     }
