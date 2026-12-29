@@ -8,8 +8,10 @@ use Illuminate\Support\Collection;
 use Modules\Menu\Models\MenuItem;
 
 /**
- * The installation's single row of food-ordering settings: the Pause ordering switch, and the times
- * of the order reminders (M12), which administrators change under Order reminders on the Settings page.
+ * The installation's single row of food-ordering settings: the Pause ordering switch, the times of the
+ * order reminders (M12) and the charges (M13). Administrators change the last two on the Settings page.
+ *
+ * Rates are in basis points (1400 means 14%), and the delivery fee in minor units.
  *
  * @property bool $is_enabled
  * @property ?string $paused_message
@@ -19,10 +21,17 @@ use Modules\Menu\Models\MenuItem;
  * @property int $ready_reminder_minutes
  * @property int $out_for_delivery_reminder_minutes
  * @property int $reminder_repeat_minutes
+ * @property int $service_charge_rate
+ * @property int $tax_rate
+ * @property int $delivery_fee
+ * @property bool $prices_include_tax
+ * @property bool $is_service_charge_taxed
+ * @property bool $is_delivery_fee_taxed
  */
 #[Fillable([
     'is_enabled', 'paused_message', 'default_preparation_minutes', 'preparation_grace_minutes',
     'confirmed_reminder_minutes', 'ready_reminder_minutes', 'out_for_delivery_reminder_minutes', 'reminder_repeat_minutes',
+    'service_charge_rate', 'tax_rate', 'delivery_fee', 'prices_include_tax', 'is_service_charge_taxed', 'is_delivery_fee_taxed',
 ])]
 class FoodOrderingSetting extends Model
 {
@@ -39,6 +48,12 @@ class FoodOrderingSetting extends Model
         'ready_reminder_minutes' => 10,
         'out_for_delivery_reminder_minutes' => 10,
         'reminder_repeat_minutes' => 5,
+        'service_charge_rate' => 0,
+        'tax_rate' => 0,
+        'delivery_fee' => 0,
+        'prices_include_tax' => false,
+        'is_service_charge_taxed' => false,
+        'is_delivery_fee_taxed' => false,
     ];
 
     /**
@@ -56,6 +71,12 @@ class FoodOrderingSetting extends Model
             'ready_reminder_minutes' => 'integer',
             'out_for_delivery_reminder_minutes' => 'integer',
             'reminder_repeat_minutes' => 'integer',
+            'service_charge_rate' => 'integer',
+            'tax_rate' => 'integer',
+            'delivery_fee' => 'integer',
+            'prices_include_tax' => 'boolean',
+            'is_service_charge_taxed' => 'boolean',
+            'is_delivery_fee_taxed' => 'boolean',
         ];
     }
 
