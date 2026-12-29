@@ -8,7 +8,8 @@ it('keeps every alert on until the account switches it off', function () {
 
     expect($user->prefers(AlertPreference::Sound))->toBeFalse()
         ->and($user->prefers(AlertPreference::NewOrders))->toBeTrue()
-        ->and($user->prefers(AlertPreference::GuestCancellations))->toBeTrue();
+        ->and($user->prefers(AlertPreference::GuestCancellations))->toBeTrue()
+        ->and($user->prefers(AlertPreference::OrderReminders))->toBeTrue();
 });
 
 it('stores only the alerts switched off', function () {

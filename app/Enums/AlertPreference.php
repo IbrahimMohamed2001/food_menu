@@ -16,6 +16,7 @@ enum AlertPreference: string implements HasDescription, HasLabel
     case Sound = 'sound';
     case NewOrders = 'new_orders';
     case GuestCancellations = 'guest_cancellations';
+    case OrderReminders = 'order_reminders';
 
     public function getLabel(): string
     {
@@ -23,15 +24,17 @@ enum AlertPreference: string implements HasDescription, HasLabel
             self::Sound => 'Sound',
             self::NewOrders => 'New orders',
             self::GuestCancellations => 'Guest cancellations',
+            self::OrderReminders => 'Order reminders',
         };
     }
 
     public function getDescription(): string
     {
         return match ($this) {
-            self::Sound => 'A chime for each new order, while the panel is open.',
+            self::Sound => 'A chime for new orders and order reminders, while the panel is open.',
             self::NewOrders => 'A notification in the bell, and the chime, for each new order.',
             self::GuestCancellations => 'A notification in the bell when a guest cancels a pending order.',
+            self::OrderReminders => 'A notification in the bell, and the chime, for an order that stays too long in one status.',
         };
     }
 }
