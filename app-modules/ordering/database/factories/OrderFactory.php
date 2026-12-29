@@ -3,6 +3,7 @@
 namespace Modules\Ordering\Database\Factories;
 
 use App\Support\Money;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Modules\Ordering\Enums\OrderStatus;
 use Modules\Ordering\Models\Order;
@@ -30,11 +31,25 @@ class OrderFactory extends Factory
             'total' => fn (array $attributes): int => $attributes['subtotal']
                 + $attributes['tax_amount'] + $attributes['service_charge'] + $attributes['delivery_fee'],
             'notes' => null,
+            'expected_preparation_minutes' => 15,
         ];
     }
 
     public function withStatus(OrderStatus $status): static
     {
         return $this->state(['status' => $status]);
+    }
+
+    /**
+     * An order that reached the status at the given time, as its history records.
+     */
+    public function inStatusSince(OrderStatus $status, CarbonInterface $since): static
+    {
+        return $this->withStatus($status)
+            ->state(['created_at' => $since])
+            ->afterCreating(fn (Order $order) => $order->statusHistories()->forceCreate([
+                'new_status' => $status,
+                'created_at' => $since,
+            ]));
     }
 }

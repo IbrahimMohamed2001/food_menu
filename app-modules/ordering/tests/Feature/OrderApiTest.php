@@ -129,6 +129,24 @@ describe('POST /api/v1/orders', function () {
         Event::assertDispatched(OrderPlaced::class, fn (OrderPlaced $event): bool => $event->order->is($order));
     });
 
+    it('saves the longest preparation time among the items, counting items without one as the hotel\'s usual time', function (array $preparationTimes, int $expectedMinutes) {
+        FoodOrderingSetting::current()->update(['default_preparation_minutes' => 15]);
+        $lines = array_map(fn (?int $minutes): array => [
+            'menu_item_id' => orderableMenuItem(['preparation_minutes' => $minutes])->id,
+            'quantity' => 1,
+        ], $preparationTimes);
+
+        $this->withToken(tabletToken(Device::factory()->create()))
+            ->postJson(route('api.v1.orders.store'), ['items' => $lines])
+            ->assertCreated();
+
+        expect(Order::sole()->expected_preparation_minutes)->toBe($expectedMinutes);
+    })->with([
+        'the longest of two' => [[10, 25], 25],
+        'the usual time is the longest' => [[5, null], 15],
+        'an item over the usual time' => [[null, 20], 20],
+    ]);
+
     it('ignores a room, prices and totals sent by the tablet', function () {
         $room = Room::factory()->create();
         $otherRoom = Room::factory()->create();
