@@ -68,6 +68,8 @@ final class WeeklyHoursEditor
                 ->defaultItems(1)
                 ->minItems(1)
                 ->maxItems(20)
+                // The last slot stays: All day is the way to have no hours.
+                ->deletable(fn (Repeater $component): bool => count($component->getRawState() ?? []) > 1)
                 ->reorderable(false)
                 ->addActionLabel('Add a time slot'),
         ])->statePath($name);

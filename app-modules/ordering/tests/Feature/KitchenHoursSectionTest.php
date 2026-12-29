@@ -2,6 +2,8 @@
 
 use App\Models\User;
 use App\Support\WeeklyHours;
+use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Repeater;
 use Filament\Notifications\Notification;
 use Livewire\Livewire;
 use Modules\Ordering\Filament\Settings\KitchenHoursSection;
@@ -51,4 +53,21 @@ it('removes the hours when the kitchen is open all day, and keeps the message fo
 
     $this->assertDatabaseEmpty('kitchen_hours');
     expect(FoodOrderingSetting::current()->kitchen_closed_message)->toBe('The kitchen opens at 9 AM');
+});
+
+it('offers to delete a time slot only while there is another one', function () {
+    $undoRepeaterFake = Repeater::fake();
+    KitchenHour::replaceWith(new WeeklyHours([
+        ['days' => [1], 'opens_at' => '09:00', 'closes_at' => '17:00'],
+        ['days' => [2], 'opens_at' => '10:00', 'closes_at' => '18:00'],
+    ]));
+    $this->actingAs(User::factory()->admin()->create());
+    $deleteSlot = fn (int $slot): TestAction => TestAction::make('delete')->schemaComponent('hours.slots')->arguments(['item' => $slot]);
+
+    Livewire::test(KitchenHoursSection::class)
+        ->assertActionVisible($deleteSlot(0))
+        ->callAction($deleteSlot(0))
+        ->assertActionHidden($deleteSlot(1));
+
+    $undoRepeaterFake();
 });
