@@ -1,10 +1,10 @@
 {{--
-    The new-order sound, made with the Web Audio API, so there is no audio file to serve.
+    The sound for new orders and order reminders, made with the Web Audio API, so there is no audio file to serve.
     Browsers allow sound only once staff have clicked or typed on the page. Until then the sound is
     blocked and the Enable sound button shows. Any click or key press on the page also enables it.
     Chrome keeps it enabled on the pages staff open by clicking a link, but blocks it again after a
     reload or a typed address, until the next click.
-    Accounts that switched off the sound or new-order alerts never get the button (M11).
+    Accounts that switched off the sound, or both alerts that use it, never get the button (M11).
 --}}
 <div
     wire:poll.10s.keep-alive="checkForNewOrders"
@@ -67,8 +67,9 @@
         },
     }"
     x-on:new-order-arrived.window="chime()"
+    x-on:order-reminder-due.window="chime()"
 >
-    @if ($chimes)
+    @if ($hearsSound)
         <div x-show="isBlocked" x-cloak>
             <x-filament::button
                 x-ref="enableButton"
@@ -76,7 +77,7 @@
                 color="warning"
                 size="sm"
                 icon="heroicon-o-speaker-wave"
-                tooltip="Plays a sound when a new order arrives"
+                tooltip="Plays a sound for new orders and order reminders"
             >
                 Enable sound
             </x-filament::button>

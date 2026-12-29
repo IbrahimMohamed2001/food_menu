@@ -28,7 +28,7 @@ class OrderingPlugin implements Plugin
             for: 'Modules\\Ordering\\Filament\\Resources',
         );
 
-        // The new-order sound, next to the notification bell on every page, for staff who handle orders.
+        // The sound for new orders and reminders, next to the notification bell on every page, for staff who handle orders.
         $panel->renderHook(
             PanelsRenderHook::USER_MENU_BEFORE,
             fn (): string => Gate::allows('viewAny', Order::class)
