@@ -1,7 +1,7 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, M10 on 2026-12-20, M11 on 2026-12-21 and M12 on 2026-12-29, before the pilot. Next: the pilot, or M13.
+**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, M10 on 2026-12-20, M11 on 2026-12-21 and M12 and M13 on 2026-12-29, before the pilot. Next: the pilot, or M14.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
@@ -10,6 +10,7 @@
 
 | Date | Change |
 | --- | --- |
+| 2026-12-29 | M13 (Service charge, tax and delivery fee) finished. Administrators set the charges in a new Charges section, and the Settings screen's sections are now tabs (§9.1). Order totals include the charges, with menu prices with or without tax, and each order keeps the rates it was priced with (§6.2). The API gains `charges` in `/menu`, `prices_include_tax` in the order payload and `POST /orders/preview`, the exact totals of the cart (§7.4–7.6). |
 | 2026-12-29 | M12 (Order reminders) finished. An order that stays too long in one status gets a red Late badge on the Orders list, one reminder in the bell and the chime every 5 minutes until its status changes (§9.3). Administrators set the times in a new Order reminders section of the Settings screen, and each account can switch its reminders off. The API does not change. |
 | 2026-12-21 | M11 (Hotel profile, settings and staff preferences) finished. The new `hotel` module holds the hotel's name and logo, which the panel shows instead of the application's and `GET /hotel` gives the tablet before pairing (§7.3). One Settings screen has a section for each area, each with its own Save: My preferences, where administrators and order operators switch off the sound and alerts they do not want, and, for administrators, Hotel profile and Backup settings, with the nightly backup time and the disk warning levels (§9.1, §9.3). Alert defaults set by administrators were dropped: every alert is on until an account switches it off (§18.4 B question 19). |
 | 2026-12-20 | M10 (Installation package) finished. A hotel server runs the system from one Docker Compose setup with `./food-menu`: install, update and rollback, backup, restore, and import of a downloaded backup. Administrators manage the backups on a Backups page and get toast warnings, for the disk once it is 80% full with less than 10 GB free. A backup must leave 2 GB free. Release tags build, test and publish the images (§9, §16, §17.2). |
@@ -188,7 +189,7 @@ The Android app uses the Phase 1 API (§7) to:
 
 ### 3.5 What Phase 1 left out
 
-**Planned for Phase 2** (§17.2): the Phase 1 follow-ups, protection against duplicate orders and lost connections (idempotency keys, a cached menu, guest cancellation of a pending order), staff alerts and tablet health, an installation package, the hotel profile, tax, service charge and delivery fee, working hours, and reports with an audit log. Until the charges arrive (M13), the tax, service charge and delivery fee columns exist and stay at 0.
+**Planned for Phase 2** (§17.2): the Phase 1 follow-ups, protection against duplicate orders and lost connections (idempotency keys, a cached menu, guest cancellation of a pending order), staff alerts and tablet health, an installation package, the hotel profile, tax, service charge and delivery fee, working hours, and reports with an audit log. The tax, service charge and delivery fee stayed at 0 until M13.
 
 **Later phases, or not planned** (§12):
 
@@ -223,7 +224,7 @@ Microservices are not recommended for the MVP. They would add deployment, commun
 | Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin`. Backups of the whole installation, since M10: they cover every module's data. Since M11, the Settings page and the list of its sections, the backup settings, and each account's alert preferences | Phase 1 |
 | Rooms | `app-modules/rooms` | Rooms, tablets (devices), pairing codes, device authentication, `/devices` API | Phase 1 |
 | Menu | `app-modules/menu` | Categories, items, availability, `/menu` API | Phase 1 |
-| Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, new-order notifications, order reminders, `/orders` API | Phase 1 |
+| Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, new-order notifications, order reminders, charges, `/orders` API | Phase 1 |
 | Hotel | `app-modules/hotel` | Hotel profile (name and logo), the panel's brand, `/hotel` API, and later the hotel's languages | Phase 2 (M11) |
 | Payments | future module | Accepted payment methods, payment preference and payment recording | Phase 4 |
 | Integrations | future module | PMS, kitchen and webhook connections | Phase 4 |
@@ -272,7 +273,7 @@ app-modules/
 ### 4.3 Module rules
 
 - **Dependency direction:** `ordering` depends on `menu`, `rooms` and core. `menu` depends on `rooms` only for the tablet-authentication middleware (`EnsureDeviceIsActive`), and `rooms` and `hotel` depend only on core. Nothing in `rooms` or `menu` references `ordering`, and nothing references `hotel`. For example, a room that has orders cannot be deleted because of the `orders.room_id` foreign key. The Rooms screen does not look for orders. It catches the database's refusal (any integrity-constraint error, SQLSTATE class `23`) and tells staff that the room has order history and should be deactivated instead.
-- **Ordering status in the menu:** the menu API reports whether ordering is paused without knowing about orders. The `menu` module defines the `ReportsOrderingStatus` contract with an always-open fallback, and the `ordering` module binds `DatabaseOrderingStatus`, which reads `food_ordering_settings`.
+- **Ordering status in the menu:** the menu API reports whether ordering is paused without knowing about orders. The `menu` module defines the `ReportsOrderingStatus` contract with an always-open fallback, and the `ordering` module binds `DatabaseOrderingStatus`, which reads `food_ordering_settings`. The charges in the menu work the same way (M13), with `ReportsCharges`, `NoCharges` and `DatabaseCharges`.
 - **Declared dependencies:** each module lists the modules it depends on in its own `composer.json`.
 - **Filament:** each module ships a plugin (for example `OrderingPlugin`) that discovers its resources. The module's service provider registers that plugin with `Panel::configureUsing()`, so the admin panel provider never changes when a module is added. The call belongs in the provider's `register()` method: Filament builds the panels while its own service provider boots, which happens before the modules boot.
 - **Routes:** Modular loads module route files without a middleware group or prefix, so every module wraps its API routes in `Route::middleware('api')->prefix('api/v1')->name('api.v1.')`.
@@ -332,11 +333,17 @@ Installation-level configuration, set once per hotel in `.env`:
 | `ready_reminder_minutes` | unsigned smallint, default `10` | 1–240. |
 | `out_for_delivery_reminder_minutes` | unsigned smallint, default `10` | 1–240. |
 | `reminder_repeat_minutes` | unsigned smallint, default `5` | How often the chime repeats for a late order, and when a pending order becomes late. 1–60. |
+| `service_charge_rate` | unsigned smallint, default `0` | Basis points: 1200 means 12% (M13). 0–100%, with at most two decimals. |
+| `tax_rate` | unsigned smallint, default `0` | Basis points. 0–100%. |
+| `delivery_fee` | unsigned integer, default `0` | Minor units, once per order. |
+| `prices_include_tax` | boolean, default `false` | Whether the menu prices already contain the tax. |
+| `is_service_charge_taxed` | boolean, default `false` | |
+| `is_delivery_fee_taxed` | boolean, default `false` | |
 | `created_at`, `updated_at` | timestamps | |
 
 Staff toggle this row with **Pause ordering / Resume ordering** on the Orders screen. Until kitchen hours arrive (M14, §5.8), this switch is how a hotel stops orders at night.
 
-Since M11, administrators change the other settings on the **Settings** screen (§9.1). Each of its sections edits one single-row table, created with its defaults at first use. The Order reminders section (M12) edits the reminder times above. The others are:
+Since M11, administrators change the other settings on the **Settings** screen (§9.1). Each of its sections edits one single-row table, created with its defaults at first use. The Order reminders (M12) and Charges (M13) sections edit the reminder times and the charges above. The others are:
 
 #### `hotel_profiles` (single row, `hotel` module)
 
@@ -489,10 +496,12 @@ An item that only belongs to inactive categories is hidden and cannot be ordered
 | `status_reason` | string, nullable | Reason for rejection or cancellation, shown to the guest. |
 | `currency` | char(3) | Snapshot of `APP_CURRENCY`. |
 | `subtotal` | unsigned integer | Sum of line totals. |
-| `tax_amount` | unsigned integer, default 0 | 0 until tax rules are configured (Phase 2, M13). |
-| `service_charge` | unsigned integer, default 0 | 0 until configured (Phase 2, M13). |
-| `delivery_fee` | unsigned integer, default 0 | 0 until configured (Phase 2, M13). |
-| `total` | unsigned integer | `subtotal + tax_amount + service_charge + delivery_fee`. |
+| `tax_amount` | unsigned integer, default 0 | When `prices_include_tax`, the tax already contained in the total (§6.2). |
+| `service_charge` | unsigned integer, default 0 | |
+| `delivery_fee` | unsigned integer, default 0 | |
+| `total` | unsigned integer | `subtotal + service_charge + delivery_fee`, plus `tax_amount` unless prices include tax. |
+| `service_charge_rate`, `tax_rate` | unsigned smallint, default 0 | The rates the order was priced with, in basis points (M13). |
+| `prices_include_tax` | boolean, default `false` | The tax mode the order was priced with (M13). |
 | `notes` | text, nullable | Order-level note, up to 500 characters. |
 | `expected_preparation_minutes` | unsigned smallint, nullable | The longest preparation time among the items, saved when the order is placed (M12). `null` on orders placed before M12, which use the hotel's default. |
 | `last_reminded_status` | string(20), nullable | The last status staff were reminded about in the bell, so each status is reminded once (M12). |
@@ -640,7 +649,7 @@ Moved from Phase 2 to Phase 4 (agreed 2026-12-15). This design stays as the star
 
 ## 6. Order Creation and Pricing Rules
 
-Order creation is a critical business operation. It is implemented as a dedicated action (`PlaceOrder`), not as controller logic.
+Order creation is a critical business operation. It is implemented as dedicated actions, not as controller logic: `QuoteOrder` checks and prices an order (steps 3 to 5), and `PlaceOrder` saves exactly that quote. `POST /orders/preview` returns the quote's totals without saving them (M13).
 
 ### 6.1 Flow
 
@@ -664,12 +673,11 @@ In code, each refusal in steps 3 and 4 is an exception extending `OrderNotPlaced
 ```text
 line_total = menu_items.price × quantity
 subtotal   = Σ line_total
-total      = subtotal + tax_amount + service_charge + delivery_fee   (the last three are 0 in the MVP)
 ```
 
-All values are integers in minor units, so Phase 1 pricing involves no rounding at all.
+All values are integers in minor units, so pricing the lines involves no rounding at all.
 
-Planned charges (M13, §17.2), with rates stored in basis points (1400 means 14%). Each hotel chooses whether its menu prices include tax, and whether tax is also charged on the service charge and on the delivery fee (§18.4 B):
+The charges on top (M13) are computed by `OrderPricing`, with rates stored in basis points (1400 means 14%). All of them are 0 until an administrator sets them. Each hotel chooses whether its menu prices include tax, and whether tax is also charged on the service charge and on the delivery fee (§18.4 B):
 
 ```text
 service_charge = round(subtotal × service_rate)
@@ -679,7 +687,9 @@ prices without tax:  tax_amount = round(taxable × tax_rate)                   t
 prices with tax:     tax_amount = round(taxable × tax_rate ÷ (1 + tax_rate))  total = subtotal + service_charge + delivery_fee
 ```
 
-`round` rounds half up to the minor unit, once per charge, in one pricing class. When prices include tax, `tax_amount` is the tax already contained in the total ("includes VAT EGP 30.00") and is not added again.
+`round` rounds half up to the minor unit, once per charge, with integers only. When prices include tax, `tax_amount` is the tax already contained in the total ("includes VAT EGP 30.00") and is not added again.
+
+Each order stores the rates and the tax mode it was priced with, so a later change of the settings leaves its total explained.
 
 ### 6.3 Duplicate submissions
 
@@ -708,6 +718,7 @@ All endpoints are under `/api/v1`, exchange JSON, and expect `Accept: applicatio
 | `GET` | `/devices/me` | rooms | device | 120/min | The tablet's name and room. Also its heartbeat, every 5 minutes. |
 | `GET` | `/menu` | menu | device | 120/min | Ordering status, currency, categories and items. |
 | `POST` | `/orders` | ordering | device | 10/min per device | Place an order. |
+| `POST` | `/orders/preview` | ordering | device | 120/min | The cart's totals, without placing the order (§7.5). |
 | `GET` | `/orders` | ordering | device | 120/min | The room's orders from the last 24 hours, newest first, 20 per page. |
 | `GET` | `/orders/{id}` | ordering | device | 120/min | One order by its `public_id`. |
 | `POST` | `/orders/{id}/cancel` | ordering | device | 120/min | Cancel the room's order while it is still pending (§7.5). |
@@ -774,6 +785,12 @@ The general `api` rate limiter, 120 requests a minute per device (or per IP befo
   "data": {
     "ordering": { "enabled": true, "message": null },
     "currency": "EGP",
+    "charges": {
+      "service_charge": { "basis_points": 1200, "formatted": "12%" },
+      "tax": { "basis_points": 1400, "formatted": "14%" },
+      "delivery_fee": { "amount": 2000, "currency": "EGP", "formatted": "EGP 20.00" },
+      "prices_include_tax": false
+    },
     "categories": [
       { "id": 3, "name": "Desserts", "description": null, "image_url": null, "item_ids": [15, 20] },
       { "id": 5, "name": "Kids", "description": "Smaller portions", "image_url": null, "item_ids": [20, 15] }
@@ -802,6 +819,7 @@ The general `api` rate limiter, 120 requests a minute per device (or per IP befo
 }
 ```
 
+- `charges` (M13) is what the hotel charges besides the menu prices, for a line such as "Prices are subject to 12% service charge and 14% VAT", or "Prices include 20% VAT" when `prices_include_tax` is `true`. A charge of 0 is not mentioned. The tablet never computes totals from it: the cart gets them from `POST /orders/preview` (§7.5).
 - `categories` are in display order, and each category's `item_ids` are in that category's own order.
 - Every item appears **once** in `items`, even if it belongs to several categories.
 - Sold-out items are included with `is_available: false`. Archived items and items only in inactive categories are omitted.
@@ -828,6 +846,26 @@ The response is `201 Created` with the order payload (§7.6).
 - **`Idempotency-Key` header** (optional, a UUID): one per checkout, reused on every retry. A retry gets `200 OK` with the order the first attempt placed (§6.3).
 - **`unit_price` on a line** (optional, minor units): the price the guest saw, such as `{ "menu_item_id": 20, "quantity": 1, "unit_price": 6000 }`. If the item's current price differs, the order is refused with `422` and the error key `items.N.unit_price`, whose message names the new price. The tablet then reloads the menu and shows the change, such as "Fruit Salad: EGP 60.00 → EGP 65.00". The server still prices every order itself.
 - When the connection returns, the tablet reloads the menu and compares it with the cart: it shows each changed price and removes items that are no longer available, telling the guest.
+
+#### Previewing the totals
+
+`POST /api/v1/orders/preview` (M13) takes the same body as `POST /orders` and returns the cart's exact totals without saving anything. The tablet asks for them when the cart opens or changes:
+
+```json
+{
+  "data": {
+    "subtotal": { "amount": 25100, "currency": "EGP", "formatted": "EGP 251.00" },
+    "tax_amount": { "amount": 3936, "currency": "EGP", "formatted": "EGP 39.36" },
+    "service_charge": { "amount": 3012, "currency": "EGP", "formatted": "EGP 30.12" },
+    "delivery_fee": { "amount": 2000, "currency": "EGP", "formatted": "EGP 20.00" },
+    "total": { "amount": 34048, "currency": "EGP", "formatted": "EGP 340.48" },
+    "prices_include_tax": false
+  }
+}
+```
+
+- It refuses the same carts as `POST /orders`, with the same `422` error keys, so the guest learns about a sold-out item, a changed price or paused ordering before submitting.
+- It does not count towards the 10 orders a minute.
 
 #### Cancelling an order
 
@@ -864,6 +902,7 @@ Returned by `POST /orders` and `GET /orders/{id}`, and inside the paginated `GET
     "service_charge": { "amount": 0, "currency": "EGP", "formatted": "EGP 0.00" },
     "delivery_fee": { "amount": 0, "currency": "EGP", "formatted": "EGP 0.00" },
     "total": { "amount": 25100, "currency": "EGP", "formatted": "EGP 251.00" },
+    "prices_include_tax": false,
     "placed_at": "2026-11-23T10:20:00+00:00",
     "updated_at": "2026-11-23T10:20:00+00:00",
     "status_history": [
@@ -874,6 +913,7 @@ Returned by `POST /orders` and `GET /orders/{id}`, and inside the paginated `GET
 ```
 
 - `id` is the `public_id`. `number` is the human-readable order number, shown as `#1042`.
+- When `prices_include_tax` is `true` (M13), `tax_amount` is part of `total` and not added to it. The tablet shows it below the total, such as "includes VAT EGP 20.00". A charge of 0 is not shown.
 - Timestamps are ISO-8601 in UTC. The tablet converts them to local time.
 - `status_history` lists every status the order has had, oldest first. Each entry has the `status` and `changed_at`, the time it was set. The first entry is `pending` at `placed_at`, and the last one is the current `status`. Statuses that staff skipped do not appear: an order confirmed and then delivered directly has three entries, `pending`, `confirmed` and `delivered`.
 - Only `status` and `changed_at` are exposed. The staff member who made a change and the history's `note` column are not. The guest-facing reason is `status_reason`.
@@ -927,7 +967,7 @@ Every Phase 2 change is additive. Existing fields and endpoints keep their meani
 | Milestone | Change |
 | --- | --- |
 | M11 | Delivered: `GET /hotel`, without a token, returns the hotel's name and logo URL (§7.3). |
-| M13 | `/menu` gains `charges`. The new `POST /orders/preview` returns an order's totals without saving it. Order totals include the configured charges, and the order payload gains `prices_include_tax`, so the tablet shows the tax as added or as included. |
+| M13 | Delivered: `/menu` gains `charges`. The new `POST /orders/preview` returns an order's totals without saving it. Order totals include the configured charges, and the order payload gains `prices_include_tax`, so the tablet shows the tax as added or as included. |
 | M14 | Closed categories, and items that are only in closed categories, are left out of `/menu`, as inactive ones are. Outside kitchen hours, `ordering.enabled` is `false` and `ordering.message` is the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with `items.N.menu_item_id`. |
 
 M10, M12 and M15 do not change the API. HTTPS for every installation moved from M10 to Phase 4 (§2.3).
@@ -991,7 +1031,7 @@ Filament is the hotel-facing administration interface at `/admin`.
 | Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Each room's tablet as **Online** or **Offline** (no contact for 15 minutes, or none since pairing), with its last contact and app version, and a **Tablet** filter: Online, Offline or Not paired. Pair tablet, Unpair tablet. **Pair tablet** opens a dialog with the code in large type, a Copy button (it reads "Copied" for 3 s, and also works over plain http), its expiry time, and a warning when the room already has a tablet. While the code waits to be used, the dialog checks every 3 s and switches to "Tablet paired", "expired", or "no longer works" (a newer code was issued). |
 | Staff | Hotel | Administrator | Create and edit staff accounts and roles. |
 | Backups | Hotel | Administrator | The backups on the server, newest first: when each was taken, what took it (Nightly, Before an update or Manual), its status, size and, for a failure, the reason. How full the server's disk is. **Back up now**, **Download** (streamed from disk, named after the hotel's name typed at installation and its local time, such as `nile-hotel-backup-2026-12-20-0300.zip`), **Delete** with confirmation, and **Delete selected**. The newest successful backup has no Delete and cannot be selected, so there is always one to restore (M10). |
-| Settings | Settings | Administrator, Order operator | One screen of sections, each with its own **Save** (M11). **My preferences**, "only for your account": the Sound, New orders, Guest cancellations and Order reminders switches (§9.3). For administrators only, "for the whole hotel": **Hotel profile**, the name and the logo (PNG, JPEG or WebP, up to 2 MB, no SVG), which the tablets show and the panel shows instead of the name, also on the login page, with the name in the browser tab; **Order reminders**, the times after which staff are reminded of a late order (M12); and **Backup settings**, the nightly backup's time on the hotel's clock (03:00 until changed) and the two disk warning levels (80% full and less than 10 GB free). Leaving the screen with unsaved changes asks first. Saving the hotel profile does not reload the screen, and the top bar shows the new name and logo from the next page on. Menu managers do not see it. |
+| Settings | Settings | Administrator, Order operator | One screen of sections, each with its own **Save** (M11) and its own tab (M13). An account with one section sees no tabs. An unsaved change stays in place while another tab is open. **My preferences**, "only for your account": the Sound, New orders, Guest cancellations and Order reminders switches (§9.3). For administrators only, "for the whole hotel": **Hotel profile**, the name and the logo (PNG, JPEG or WebP, up to 2 MB, no SVG), which the tablets show and the panel shows instead of the name, also on the login page, with the name in the browser tab; **Charges**, the service charge, the tax and the delivery fee, with switches for prices that include tax and for tax on the service charge and on the delivery fee (M13); **Order reminders**, the times after which staff are reminded of a late order (M12); and **Backup settings**, the nightly backup's time on the hotel's clock (03:00 until changed) and the two disk warning levels (80% full and less than 10 GB free). Leaving the screen with unsaved changes asks first. Saving the hotel profile does not reload the screen, and the top bar shows the new name and logo from the next page on. Menu managers do not see it. |
 
 There is no separate Devices screen: tablet status lives on the Rooms screen. The ordering pause stays on the Orders screen rather than in Settings, because staff use it every day. Restoring a backup is a command on the server, not a panel action, because the panel cannot safely replace its own database while it runs (M10).
 
@@ -1004,7 +1044,7 @@ There is no separate Devices screen: tablet status lives on the Rooms screen. Th
 - Each row on the list has one button for the order's usual next step: **Confirm**, **Start preparing**, **Mark ready**, **Out for delivery** or **Mark delivered**. The menu beside it (⋮) holds the other statuses the workflow allows: skipping ahead, such as Out for delivery straight from Confirmed, **Reject** and **Cancel order**. The order page shows every allowed status as a button. Final orders have no status actions.
 - Forward steps change the status in one click. **Mark delivered** asks for confirmation, because it ends the order. Reject and cancel open a dialog that requires the reason for the guest (up to 255 characters).
 - If another staff member changed the order first, an outdated button does nothing: Filament checks again that the step is allowed, and the page then shows the order's current status and buttons. The order never moves on twice. Two changes at the same moment are settled by the row lock in `ChangeOrderStatus`, and the later one is refused with "Status not changed" and the order's current status.
-- The details page shows the room, the guest's note, items, totals and the full status history: who changed what, when, and the reason for a rejection or cancellation. The first history row, and a guest's cancellation, read "Room tablet". A row whose staff account was deleted reads "Deleted staff account". Tax, service charge and delivery fee are shown only when they are not zero.
+- The details page shows the room, the guest's note, items, totals and the full status history: who changed what, when, and the reason for a rejection or cancellation. The first history row, and a guest's cancellation, read "Room tablet". A row whose staff account was deleted reads "Deleted staff account". Service charge, delivery fee and tax are shown only when they are not zero, with the rate the order was priced with, such as "Service charge (12%)". When prices include tax, the tax is below the total as "Includes VAT (14%)" (M13).
 - While ordering is paused, the Orders screen says so under its title, including the message guests see. **Pause ordering** asks for an optional guest message (up to 255 characters) and pre-fills the last one, which **Resume ordering** keeps.
 - Times are shown in `APP_DISPLAY_TIMEZONE`.
 
@@ -1271,6 +1311,7 @@ This central service is not the hotel's food-ordering backend and is not require
 | Menu | Payload shape, no duplicate items, and pivot order. Inactive categories and archived items are excluded, and sold-out items are flagged. Photo links follow the address of the request. The `ETag`, and `304 Not Modified` until the menu changes. Prices are stored in minor units. The item policy matrix and role restrictions, including the order operators' sold-out switch. The menu reports the pause switch. |
 | Ordering API | Room and prices come from the server even when the client sends them. Snapshots are stored and survive price changes. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping, and another room's order returns 404. `status_history`: its order, its fields, and where it appears. Idempotency keys: a retry returns the original order even after the menu changed, a key reused for another body or not a UUID is refused, keys belong to one tablet, and two attempts saved at the same moment place one order. The price the guest saw. Guest cancellation: pending only, `422` `status` otherwise, `404` outside the room's 24 hours. |
 | Status workflow | The full `OrderStatus` transition matrix (unit test). Required reasons and history rows. A stale copy of an order cannot bypass the transition check. A guest cancellation records the tablet, and loses to a staff confirmation saved first. |
+| Charges (M13) | The pricing formulas with prices with and without tax, with each switch, and rounding half up in both modes. An order keeps its charges and rates after the settings change. The preview: its totals match the placed order, it saves nothing, refuses what `POST /orders` refuses, and does not use up order attempts. The charges in the menu. The Charges section and its limits. The order page's charge lines in both tax modes. |
 | Orders screen | Access per role, tabs and counts, oldest or newest first per tab, the pending badge, the next-step button and menu for every status, one-click steps, the Mark delivered confirmation, an outdated button that cannot move an order on, reasons for reject, the order page, and Pause and Resume with the guest message. New-order and guest-cancellation notifications: who gets them, what they say, and that a failed notification still places or cancels the order. A change from the tablet reads "Room tablet". The new-order sound: it chimes for an order that arrives after the panel opened, also across a page change, only once across two tabs, and is left out for menu managers. Order reminders (M12): when each status is late, with the default and changed times. The Late badge. One bell notification per status and its text, who gets it, and a failure that is tried again. The chime and its repeat, across pages and tabs, and for accounts that switched it off. The expected preparation time saved on the order. The Order reminders section and its limits. |
 | Demo data | Seeding is refused in production before it writes anything. Staff, rooms, the menu from the demo file and orders in every status are created as the README documents. |
 | Backups (M10) | A backup holds the dump and the images, and the cache tables only empty, so a restore brings back no lock. A failed copy is recorded and reported, and a backup that would leave less than 2 GB free is skipped, whatever the disk's size. A second backup cannot start while one runs. Restoring replaces the database and the images, and a failed database restore leaves the images as they were. Backup IDs from links and selections are checked, so a crafted ID reaches no other file. The newest successful backup cannot be deleted. The nightly schedule in the hotel's time zone. The commands to back up, restore with confirmation and import a downloaded backup. The Backups page: access, Back up now, Delete, and Delete selected keeping the newest. The download for administrators only. The warnings: a failed or missing nightly backup, the hour of grace, a new installation, and the disk once it is 80% full with less than 10 GB free, shown once per session to administrators only. |
@@ -1432,7 +1473,7 @@ After M10, one hotel runs the system with real guests and staff. Its feedback ma
 
 - **Hotel profile** (Settings screen, administrators): the hotel's name and logo, and nothing more until a screen needs it (§18.4 B). The admin panel shows them instead of the application name.
 - **Tablet:** after the installer types the backend URL, the tablet shows "Connected to <hotel name>" with the logo before it asks for the pairing code, so a wrong URL is noticed at once. This needs `GET /api/v1/hotel`, which answers without a token and returns only the name and the logo. The tablet also shows the logo in the menu header.
-- **Settings screen:** one screen, in its own Settings group at the bottom of the sidebar, with a section for each area and a Save button in each. Each module keeps its settings in its own single-row table, as `ordering` already does for the pause switch, and adds its own section: My preferences, Hotel profile and Backup settings (M11), Order reminders (M12), Charges (M13) and Kitchen hours (M14). Once the screen grows long, around M13, its sections become tabs. No settings package is needed.
+- **Settings screen:** one screen, in its own Settings group at the bottom of the sidebar, with a section for each area and a Save button in each. Each module keeps its settings in its own single-row table, as `ordering` already does for the pause switch, and adds its own section: My preferences, Hotel profile and Backup settings (M11), Order reminders (M12), Charges (M13) and Kitchen hours (M14). Since M13 the sections are tabs. No settings package is needed.
 - **My preferences** (Settings screen, administrators and order operators, the staff who get alerts):
   - **Sound** for alerts, on or off. A manager's laptop in a meeting does not have to chime.
   - **Browser notifications** moved to Phase 4, with HTTPS: browsers allow them only on secure pages (§18.4 B question 29).
@@ -1506,6 +1547,16 @@ What M13 delivers:
 - **History stays explainable:** each order stores the rates and the mode it used (`service_charge_rate` and `tax_rate` in basis points, and `prices_include_tax`), so an old order still explains its total after the settings change.
 - **Tablet:** the menu reports the charges, so the tablet can show "Prices are subject to 12% service charge and 14% VAT" or "Prices include 20% VAT". The cart shows the exact total before submitting, from a new `POST /api/v1/orders/preview`. It takes the same body as `POST /orders` and returns the totals without saving anything, so the rounding lives only on the server.
 - **Staff:** the order page and the new-order notification already show any charge that is not zero. When prices include tax, the tax line reads "includes VAT".
+
+**Delivered 2026-12-29**, before the pilot. Choices made on the way:
+
+- **Quote and place share one path:** `QuoteOrder` checks and prices, `PlaceOrder` saves that quote, and the preview returns its totals, so the cart and the order cannot disagree. The preview therefore also refuses a cart while ordering is paused.
+- **The charges are in `food_ordering_settings`,** beside the pause switch and the reminder times.
+- **An order does not store the two "taxed" switches,** only the rates and the mode, as agreed. Its tax amount shows what was taxed.
+- **The tax sits below the total when prices include it,** on the order page and in the contract, because above the total it reads as added.
+- **Settings tabs:** each section has a tab, as planned for when the screen grew long. All tabs stay on the page, so unsaved changes survive a look at another tab, and the address keeps the open one.
+- **The demo hotel has no charges,** so the demo orders keep their totals. Set some under Settings to try them.
+- **Browser walkthrough** in headless Chrome, with the demo data in a separate database: the tabs, a change in Charges that stayed unsaved while Order reminders was saved, and orders placed through the API whose totals matched their preview and the order page, with prices without and with tax. It found no problem. Firefox and Safari are not tested.
 
 #### M14: Working hours
 
@@ -1586,7 +1637,7 @@ What M13 delivers:
 | Hotel profile | Delivered in M11: the name and logo only, in the Hotel profile section of the Settings screen. The panel shows the logo instead of the name, and `GET /hotel` gives both to the tablet before pairing (agreed 2026-12-20). |
 | Staff preferences | Delivered in M11. Per account: the sound and which alerts, as switches under My preferences on the Settings screen. Every alert is on until the account switches it off, and the account stores only what it switched off. Administrators do not see other accounts' choices (agreed 2026-12-17, 2026-12-20 and 2026-12-21). Browser notifications come with HTTPS in Phase 4. |
 | Order reminders | Delivered in M12 (§9.3). For orders that stay too long in one status, found by the panel's own check, with no extra process (agreed 2026-12-17). |
-| Charges | Phase 2, M13. Service charge, tax and delivery fee, with prices with or without tax, chosen per hotel (§6.2). |
+| Charges | Delivered in M13. Service charge, tax and delivery fee, with prices with or without tax, chosen per hotel (§6.2). |
 | Working hours | Phase 2, M14 (§5.8). Category hours, set on the category form, and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
 | Audit log | Phase 2, M15. Our own table and screen, no package. |
 | PMS integration | Phase 4. |
