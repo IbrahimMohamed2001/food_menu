@@ -94,7 +94,10 @@ final class PlaceOrder
 
         $subtotal = array_sum(array_column($orderItems, 'line_total'));
 
-        return DB::transaction(function () use ($device, $room, $orderItems, $subtotal, $notes): Order {
+        // Saved with the order, so a later menu change does not move the time staff are reminded (M12).
+        $expectedPreparationMinutes = $settings->expectedPreparationMinutes($menuItems);
+
+        return DB::transaction(function () use ($device, $room, $orderItems, $subtotal, $notes, $expectedPreparationMinutes): Order {
             $order = Order::create([
                 'room_id' => $room->id,
                 'device_id' => $device->id,
@@ -106,6 +109,7 @@ final class PlaceOrder
                 'delivery_fee' => 0,
                 'total' => $subtotal,
                 'notes' => $notes,
+                'expected_preparation_minutes' => $expectedPreparationMinutes,
             ]);
 
             $order->items()->createMany($orderItems);

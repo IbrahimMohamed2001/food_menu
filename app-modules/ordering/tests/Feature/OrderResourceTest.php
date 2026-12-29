@@ -70,6 +70,17 @@ describe('order list', function () {
         'All' => ['all', OrderStatus::Pending, false],
     ]);
 
+    it('marks an order that stays too long in its status as Late', function () {
+        $this->actingAs(User::factory()->orderOperator()->create());
+        $lateOrder = Order::factory()->inStatusSince(OrderStatus::Ready, now()->subMinutes(10))->create();
+        $orderOnTime = Order::factory()->inStatusSince(OrderStatus::Ready, now()->subMinutes(5))->create();
+
+        Livewire::test(ListOrders::class)
+            ->assertTableColumnStateSet('status', [OrderStatus::Ready, 'Late'], record: $lateOrder)
+            ->assertTableColumnStateSet('status', [OrderStatus::Ready], record: $orderOnTime)
+            ->assertSeeText('Late');
+    });
+
     it('offers the usual next step as the row button and the other allowed statuses in the menu', function (OrderStatus $status, array $visibleActions) {
         $this->actingAs(User::factory()->orderOperator()->create());
         $order = Order::factory()->withStatus($status)->create();

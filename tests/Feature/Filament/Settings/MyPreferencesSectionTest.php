@@ -10,7 +10,7 @@ it('starts with the account\'s alerts, every one on until switched off', functio
 
     Livewire::test(MyPreferencesSection::class)
         ->assertOk()
-        ->assertSchemaStateSet(['sound' => false, 'new_orders' => true, 'guest_cancellations' => true]);
+        ->assertSchemaStateSet(['sound' => false, 'new_orders' => true, 'guest_cancellations' => true, 'order_reminders' => true]);
 });
 
 it('saves only the alerts the account switched off', function () {
