@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Ordering\Http\Controllers\Api\V1\CancelOrderController;
 use Modules\Ordering\Http\Controllers\Api\V1\OrderController;
+use Modules\Ordering\Http\Controllers\Api\V1\PreviewOrderController;
 use Modules\Rooms\Http\Middleware\EnsureDeviceIsActive;
 
 Route::middleware('api')
@@ -19,6 +20,10 @@ Route::middleware('api')
                 Route::post('/orders', [OrderController::class, 'store'])
                     ->middleware('throttle:orders')
                     ->name('orders.store');
+
+                // The cart's totals. It saves nothing, so it does not count towards the limit on orders.
+                Route::post('/orders/preview', PreviewOrderController::class)
+                    ->name('orders.preview');
 
                 Route::get('/orders/{publicId}', [OrderController::class, 'show'])
                     ->name('orders.show');

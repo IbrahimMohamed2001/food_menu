@@ -33,6 +33,7 @@ function orderableMenuItem(array $attributes = []): MenuItem
 dataset('order routes', [
     'GET /orders' => ['getJson', 'api.v1.orders.index', []],
     'POST /orders' => ['postJson', 'api.v1.orders.store', []],
+    'POST /orders/preview' => ['postJson', 'api.v1.orders.preview', []],
     'GET /orders/{id}' => ['getJson', 'api.v1.orders.show', ['publicId' => '01jdq8m3w9k2v7x4c5b6n8p0r1']],
 ]);
 
@@ -95,6 +96,7 @@ describe('POST /api/v1/orders', function () {
             'service_charge' => ['amount' => 0, 'currency' => 'EGP', 'formatted' => "EGP\u{00A0}0.00"],
             'delivery_fee' => ['amount' => 0, 'currency' => 'EGP', 'formatted' => "EGP\u{00A0}0.00"],
             'total' => ['amount' => 31100, 'currency' => 'EGP', 'formatted' => "EGP\u{00A0}311.00"],
+            'prices_include_tax' => false,
             'placed_at' => '2026-11-23T10:20:00+00:00',
             'updated_at' => '2026-11-23T10:20:00+00:00',
             'status_history' => [
@@ -146,6 +148,27 @@ describe('POST /api/v1/orders', function () {
         'the usual time is the longest' => [[5, null], 15],
         'an item over the usual time' => [[null, 20], 20],
     ]);
+
+    it('saves the hotel\'s charges with the rates behind them, which later changes leave alone', function () {
+        FoodOrderingSetting::current()->update(['service_charge_rate' => 1200, 'tax_rate' => 1400, 'delivery_fee' => 2000]);
+        $menuItem = orderableMenuItem(['price' => 10000]);
+
+        $this->withToken(tabletToken(Device::factory()->create()))
+            ->postJson(route('api.v1.orders.store'), ['items' => [['menu_item_id' => $menuItem->id, 'quantity' => 1]]])
+            ->assertCreated()
+            ->assertJsonPath('data.total.amount', 14600);
+        FoodOrderingSetting::current()->update(['service_charge_rate' => 0, 'tax_rate' => 2000, 'prices_include_tax' => true]);
+
+        expect(Order::sole())
+            ->subtotal->toBe(10000)
+            ->service_charge->toBe(1200)
+            ->tax_amount->toBe(1400)
+            ->delivery_fee->toBe(2000)
+            ->total->toBe(14600)
+            ->service_charge_rate->toBe(1200)
+            ->tax_rate->toBe(1400)
+            ->prices_include_tax->toBeFalse();
+    });
 
     it('ignores a room, prices and totals sent by the tablet', function () {
         $room = Room::factory()->create();
