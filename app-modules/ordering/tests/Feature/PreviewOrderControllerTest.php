@@ -20,6 +20,7 @@ it('returns the totals of the cart with the hotel\'s charges, without placing an
         'service_charge_rate' => 1200,
         'tax_rate' => 1400,
         'delivery_fee' => 2000,
+        'prices_include_tax' => false,
         'is_service_charge_taxed' => true,
     ]);
     Event::fake([OrderPlaced::class]);

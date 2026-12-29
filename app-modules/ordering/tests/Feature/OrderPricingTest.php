@@ -14,7 +14,7 @@ it('charges nothing besides the items until charges are set', function () {
 });
 
 it('adds the charges to the total when prices are without tax', function (array $settings, int $serviceCharge, int $taxAmount, int $total) {
-    $pricing = new OrderPricing(new FoodOrderingSetting(['service_charge_rate' => 1200, 'tax_rate' => 1400, ...$settings]));
+    $pricing = new OrderPricing(new FoodOrderingSetting(['service_charge_rate' => 1200, 'tax_rate' => 1400, 'prices_include_tax' => false, ...$settings]));
 
     $totals = $pricing->totals(25100);
 
@@ -58,8 +58,8 @@ it('rounds each charge half up to the minor unit', function (array $settings, in
 })->with([
     'service charge of 12.5' => [['service_charge_rate' => 1000], 125, 13, 0],
     'service charge of 12.4' => [['service_charge_rate' => 1000], 124, 12, 0],
-    'added tax of 0.5' => [['tax_rate' => 1000], 5, 0, 1],
-    'added tax of 0.4' => [['tax_rate' => 1000], 4, 0, 0],
+    'added tax of 0.5' => [['tax_rate' => 1000, 'prices_include_tax' => false], 5, 0, 1],
+    'added tax of 0.4' => [['tax_rate' => 1000, 'prices_include_tax' => false], 4, 0, 0],
     'included tax of 0.5' => [['tax_rate' => 2000, 'prices_include_tax' => true], 3, 0, 1],
     'included tax of 0.33' => [['tax_rate' => 2000, 'prices_include_tax' => true], 2, 0, 0],
 ]);
