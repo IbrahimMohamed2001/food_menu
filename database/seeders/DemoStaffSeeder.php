@@ -17,9 +17,9 @@ class DemoStaffSeeder extends Seeder
      * @var list<array{name: string, email: string, role: StaffRole}>
      */
     private const ACCOUNTS = [
-        ['name' => 'Nadia Farouk', 'email' => 'admin@example.com', 'role' => StaffRole::Admin],
-        ['name' => 'Omar Saleh', 'email' => 'menu@example.com', 'role' => StaffRole::MenuManager],
-        ['name' => 'Laila Mansour', 'email' => 'orders@example.com', 'role' => StaffRole::OrderOperator],
+        ['name' => 'EVA', 'email' => 'admin@example.com', 'role' => StaffRole::Admin],
+        ['name' => 'Menu Manager', 'email' => 'menu@example.com', 'role' => StaffRole::MenuManager],
+        ['name' => 'Order Operator', 'email' => 'orders@example.com', 'role' => StaffRole::OrderOperator],
     ];
 
     public function run(): void

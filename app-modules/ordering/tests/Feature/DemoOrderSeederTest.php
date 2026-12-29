@@ -4,6 +4,7 @@ use App\Models\User;
 use Database\Seeders\DemoStaffSeeder;
 use Illuminate\Support\Facades\Storage;
 use Modules\Menu\Database\Seeders\DemoMenuSeeder;
+use Modules\Menu\Models\MenuItem;
 use Modules\Ordering\Database\Seeders\DemoOrderSeeder;
 use Modules\Ordering\Enums\OrderStatus;
 use Modules\Ordering\Models\Order;
@@ -30,6 +31,7 @@ it('dates each order and status change relative to now, then restores the clock'
         [OrderStatus::OutForDelivery, '2026-11-17 12:24:00', 'orders@example.com'],
         [OrderStatus::Delivered, '2026-11-17 12:30:00', 'orders@example.com'],
     ]);
+    expect($oldestOrder->expected_preparation_minutes)->toBe(MenuItem::query()->where('name', 'Full Breakfast')->sole()->preparation_minutes);
     expect(now()->toDateTimeString())->toBe('2026-11-20 12:00:00');
 });
 

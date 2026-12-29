@@ -12,6 +12,7 @@ use Modules\Menu\Models\MenuItem;
 use Modules\Ordering\Actions\ChangeOrderStatus;
 use Modules\Ordering\Enums\OrderStatus;
 use Modules\Ordering\Events\OrderPlaced;
+use Modules\Ordering\Models\FoodOrderingSetting;
 use Modules\Ordering\Models\Order;
 use Modules\Rooms\Models\Room;
 use RuntimeException;
@@ -197,6 +198,8 @@ class DemoOrderSeeder extends Seeder
             'delivery_fee' => 0,
             'total' => $subtotal,
             'notes' => $notes,
+            'expected_preparation_minutes' => FoodOrderingSetting::current()
+                ->expectedPreparationMinutes($menuItems->toBase()->only(array_column($lines, 0))),
         ]);
 
         $order->items()->createMany($orderItems);
