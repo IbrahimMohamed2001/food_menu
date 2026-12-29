@@ -196,6 +196,35 @@ describe('order details', function () {
             ->assertSeeInOrder(['Status history', 'Room tablet', 'Nour Hassan', 'The kitchen is closed']);
     });
 
+    it('lists the charges with their rates before the total when tax is added to it', function () {
+        $this->actingAs(User::factory()->orderOperator()->create());
+        $order = Order::factory()->create([
+            'subtotal' => 10000,
+            'service_charge' => 1200, 'service_charge_rate' => 1200,
+            'tax_amount' => 1568, 'tax_rate' => 1400,
+        ]);
+
+        $this->get(OrderResource::getUrl('view', ['record' => $order]))
+            ->assertOk()
+            ->assertSeeTextInOrder(['Subtotal', 'Service charge (12%)', 'Tax (14%)', 'Total', "EGP\u{00A0}127.68"])
+            ->assertDontSeeText('Delivery fee')
+            ->assertDontSeeText('Includes VAT');
+    });
+
+    it('says how much of the total is tax when prices include it', function () {
+        $this->actingAs(User::factory()->orderOperator()->create());
+        $order = Order::factory()->create([
+            'subtotal' => 12000,
+            'tax_amount' => 2000, 'tax_rate' => 2000, 'prices_include_tax' => true,
+        ]);
+
+        $this->get(OrderResource::getUrl('view', ['record' => $order]))
+            ->assertOk()
+            ->assertSeeTextInOrder(['Total', "EGP\u{00A0}120.00", 'Includes VAT (20%)', "EGP\u{00A0}20.00"])
+            ->assertDontSeeText('Tax (20%)')
+            ->assertDontSeeText('Subtotal');
+    });
+
     it('shows a change made from the room tablet as made by the room tablet', function () {
         $this->actingAs(User::factory()->orderOperator()->create());
         $device = Device::factory()->create();
