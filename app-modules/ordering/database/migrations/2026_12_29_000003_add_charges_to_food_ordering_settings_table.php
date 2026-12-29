@@ -15,7 +15,7 @@ return new class extends Migration
             $table->unsignedSmallInteger('service_charge_rate')->default(0);
             $table->unsignedSmallInteger('tax_rate')->default(0);
             $table->unsignedInteger('delivery_fee')->default(0);
-            $table->boolean('prices_include_tax')->default(false);
+            $table->boolean('prices_include_tax')->default(true);
             $table->boolean('is_service_charge_taxed')->default(false);
             $table->boolean('is_delivery_fee_taxed')->default(false);
         });

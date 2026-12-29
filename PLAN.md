@@ -336,7 +336,7 @@ Installation-level configuration, set once per hotel in `.env`:
 | `service_charge_rate` | unsigned smallint, default `0` | Basis points: 1200 means 12% (M13). 0–100%, with at most two decimals. |
 | `tax_rate` | unsigned smallint, default `0` | Basis points. 0–100%. |
 | `delivery_fee` | unsigned integer, default `0` | Minor units, once per order. |
-| `prices_include_tax` | boolean, default `false` | Whether the menu prices already contain the tax. |
+| `prices_include_tax` | boolean, default `true` | Whether the menu prices already contain the tax. |
 | `is_service_charge_taxed` | boolean, default `false` | |
 | `is_delivery_fee_taxed` | boolean, default `false` | |
 | `created_at`, `updated_at` | timestamps | |
@@ -677,7 +677,7 @@ subtotal   = Σ line_total
 
 All values are integers in minor units, so pricing the lines involves no rounding at all.
 
-The charges on top (M13) are computed by `OrderPricing`, with rates stored in basis points (1400 means 14%). All of them are 0 until an administrator sets them. Each hotel chooses whether its menu prices include tax, and whether tax is also charged on the service charge and on the delivery fee (§18.4 B):
+The charges on top (M13) are computed by `OrderPricing`, with rates stored in basis points (1400 means 14%). All of them are 0 until an administrator sets them. Each hotel chooses whether its menu prices include tax, which they do until an administrator turns it off, and whether tax is also charged on the service charge and on the delivery fee (§18.4 B):
 
 ```text
 service_charge = round(subtotal × service_rate)
@@ -1542,7 +1542,7 @@ After M10, one hotel runs the system with real guests and staff. Its feedback ma
 
 What M13 delivers:
 
-- **Charges section** (Settings screen, administrators): the service charge percentage, the tax percentage and a flat delivery fee, all 0 until set, plus three switches: prices include tax, tax charged on the service charge, and tax charged on the delivery fee. An Egyptian hotel might set 12% service and 14% VAT, prices without tax, and tax on the service charge. A European hotel might set prices with tax and no service charge.
+- **Charges section** (Settings screen, administrators): the service charge percentage, the tax percentage and a flat delivery fee, all 0 until set, plus three switches: prices include tax (on by default), tax charged on the service charge, and tax charged on the delivery fee (both off by default). An Egyptian hotel might set 12% service and 14% VAT, prices without tax, and tax on the service charge. A European hotel might set prices with tax and no service charge.
 - **Pricing:** one class computes every charge with the formulas in §6.2 and rounds each one once, half up, to the minor unit. Tests pin the rounding in both modes.
 - **History stays explainable:** each order stores the rates and the mode it used (`service_charge_rate` and `tax_rate` in basis points, and `prices_include_tax`), so an old order still explains its total after the settings change.
 - **Tablet:** the menu reports the charges, so the tablet can show "Prices are subject to 12% service charge and 14% VAT" or "Prices include 20% VAT". The cart shows the exact total before submitting, from a new `POST /api/v1/orders/preview`. It takes the same body as `POST /orders` and returns the totals without saving anything, so the rounding lives only on the server.
@@ -1696,7 +1696,7 @@ These choices were made while building the Orders screen and were agreed on 2026
 | 8 | M8 | Does the server check the price the guest saw? | Yes, through the optional `unit_price` on each line. |
 | 9 | M9 | Should the panel show a browser notification when its tab is in the background? | Moved to M11 as a personal preference (question 20), because the browser keeps the permission across reloads. |
 | 10 | M11 | Does the hotel profile hold more than the name and logo? | No, not until a screen needs more. |
-| 11 | M13 | Do prices include tax, and is tax charged on the service charge and the delivery fee? | Each hotel chooses, with three switches (§6.2). |
+| 11 | M13 | Do prices include tax, and is tax charged on the service charge and the delivery fee? | Each hotel chooses, with three switches (§6.2). Prices include tax by default, and the other two are off. |
 | 12 | M13 | Does the cart get its totals from the server, or compute them itself? | From `POST /orders/preview`, so the rounding lives in one place. |
 | 13 | M14 | Should single items have hours too? | No. Categories cover breakfast and late-night menus. |
 | 14 | M14 | Are closed categories shown with their hours, or hidden? | Hidden, like inactive categories. |

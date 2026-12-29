@@ -22,7 +22,7 @@ it('shows the stored charges as percentages and an amount', function () {
             'service_charge_rate' => '12.5',
             'tax_rate' => '0',
             'delivery_fee' => '20.50',
-            'prices_include_tax' => false,
+            'prices_include_tax' => true,
             'is_service_charge_taxed' => false,
             'is_delivery_fee_taxed' => false,
         ]);
@@ -37,7 +37,7 @@ it('saves the rates in basis points and the fee in minor units, and leaves the o
             'service_charge_rate' => '12',
             'tax_rate' => '14.25',
             'delivery_fee' => '20.5',
-            'prices_include_tax' => true,
+            'prices_include_tax' => false,
             'is_service_charge_taxed' => true,
         ])
         ->call('save')
@@ -48,7 +48,7 @@ it('saves the rates in basis points and the fee in minor units, and leaves the o
         ->service_charge_rate->toBe(1200)
         ->tax_rate->toBe(1425)
         ->delivery_fee->toBe(2050)
-        ->prices_include_tax->toBeTrue()
+        ->prices_include_tax->toBeFalse()
         ->is_service_charge_taxed->toBeTrue()
         ->is_delivery_fee_taxed->toBeFalse()
         ->is_enabled->toBeFalse()

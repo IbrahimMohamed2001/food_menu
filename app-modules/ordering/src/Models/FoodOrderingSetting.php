@@ -51,7 +51,7 @@ class FoodOrderingSetting extends Model
         'service_charge_rate' => 0,
         'tax_rate' => 0,
         'delivery_fee' => 0,
-        'prices_include_tax' => false,
+        'prices_include_tax' => true,
         'is_service_charge_taxed' => false,
         'is_delivery_fee_taxed' => false,
     ];

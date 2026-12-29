@@ -96,7 +96,7 @@ describe('POST /api/v1/orders', function () {
             'service_charge' => ['amount' => 0, 'currency' => 'EGP', 'formatted' => "EGP\u{00A0}0.00"],
             'delivery_fee' => ['amount' => 0, 'currency' => 'EGP', 'formatted' => "EGP\u{00A0}0.00"],
             'total' => ['amount' => 31100, 'currency' => 'EGP', 'formatted' => "EGP\u{00A0}311.00"],
-            'prices_include_tax' => false,
+            'prices_include_tax' => true,
             'placed_at' => '2026-11-23T10:20:00+00:00',
             'updated_at' => '2026-11-23T10:20:00+00:00',
             'status_history' => [
@@ -150,7 +150,7 @@ describe('POST /api/v1/orders', function () {
     ]);
 
     it('saves the hotel\'s charges with the rates behind them, which later changes leave alone', function () {
-        FoodOrderingSetting::current()->update(['service_charge_rate' => 1200, 'tax_rate' => 1400, 'delivery_fee' => 2000]);
+        FoodOrderingSetting::current()->update(['service_charge_rate' => 1200, 'tax_rate' => 1400, 'delivery_fee' => 2000, 'prices_include_tax' => false]);
         $menuItem = orderableMenuItem(['price' => 10000]);
 
         $this->withToken(tabletToken(Device::factory()->create()))
