@@ -2,6 +2,7 @@
 
 namespace Modules\Ordering\Providers;
 
+use App\Filament\Settings\SettingsSections;
 use App\Models\User;
 use Filament\Panel;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 use Modules\Menu\Contracts\ReportsOrderingStatus;
+use Modules\Ordering\Filament\Settings\OrderRemindersSection;
 use Modules\Ordering\Livewire\NewOrderAlert;
 use Modules\Ordering\Models\Order;
 use Modules\Ordering\OrderingPlugin;
@@ -43,5 +45,7 @@ class OrderingServiceProvider extends ServiceProvider
 
         // Registered by name, because Livewire only finds unregistered class components in app/Livewire.
         Livewire::addComponent(name: 'ordering.new-order-alert', class: NewOrderAlert::class);
+
+        app(SettingsSections::class)->add(OrderRemindersSection::class);
     }
 }

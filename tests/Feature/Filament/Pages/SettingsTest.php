@@ -14,15 +14,16 @@ it('lets only administrators change the hotel-wide settings', function (string $
     'order operator' => ['orderOperator', false],
 ]);
 
-it('shows administrators their preferences, the hotel profile and the backup settings, in that order', function () {
+it('shows administrators their preferences, the hotel profile, the order reminders and the backup settings, in that order', function () {
     $this->actingAs(User::factory()->admin()->create());
 
     $this->get(Settings::getUrl())
         ->assertOk()
         ->assertSeeLivewire('app.filament.settings.my-preferences-section')
         ->assertSeeLivewire('modules.hotel.filament.settings.hotel-profile-section')
+        ->assertSeeLivewire('modules.ordering.filament.settings.order-reminders-section')
         ->assertSeeLivewire('app.filament.settings.backup-settings-section')
-        ->assertSeeTextInOrder(['My preferences', 'Only for your account', 'Hotel profile', 'For the whole hotel', 'Backup settings', 'For the whole hotel']);
+        ->assertSeeTextInOrder(['My preferences', 'Only for your account', 'Hotel profile', 'For the whole hotel', 'Order reminders', 'For the whole hotel', 'Backup settings', 'For the whole hotel']);
 });
 
 it('shows order operators only their own preferences', function () {
@@ -32,6 +33,7 @@ it('shows order operators only their own preferences', function () {
         ->assertOk()
         ->assertSeeLivewire('app.filament.settings.my-preferences-section')
         ->assertDontSeeLivewire('modules.hotel.filament.settings.hotel-profile-section')
+        ->assertDontSeeLivewire('modules.ordering.filament.settings.order-reminders-section')
         ->assertDontSeeLivewire('app.filament.settings.backup-settings-section');
 });
 
