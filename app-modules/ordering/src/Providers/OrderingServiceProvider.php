@@ -11,20 +11,24 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
+use Modules\Menu\Contracts\ReportsCharges;
 use Modules\Menu\Contracts\ReportsOrderingStatus;
+use Modules\Ordering\Filament\Settings\ChargesSection;
 use Modules\Ordering\Filament\Settings\OrderRemindersSection;
 use Modules\Ordering\Livewire\NewOrderAlert;
 use Modules\Ordering\Models\Order;
 use Modules\Ordering\OrderingPlugin;
 use Modules\Ordering\Policies\OrderPolicy;
+use Modules\Ordering\Support\DatabaseCharges;
 use Modules\Ordering\Support\DatabaseOrderingStatus;
 
 class OrderingServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Replaces the menu module's always-open fallback with the real Pause ordering switch.
+        // Replaces the menu module's fallbacks with the real Pause ordering switch and charges.
         $this->app->bind(ReportsOrderingStatus::class, DatabaseOrderingStatus::class);
+        $this->app->bind(ReportsCharges::class, DatabaseCharges::class);
 
         // In register(), not boot(): Filament builds the panels while its own provider boots, before this one.
         Panel::configureUsing(function (Panel $panel): void {
@@ -46,6 +50,7 @@ class OrderingServiceProvider extends ServiceProvider
         // Registered by name, because Livewire only finds unregistered class components in app/Livewire.
         Livewire::addComponent(name: 'ordering.new-order-alert', class: NewOrderAlert::class);
 
+        app(SettingsSections::class)->add(ChargesSection::class);
         app(SettingsSections::class)->add(OrderRemindersSection::class);
     }
 }
