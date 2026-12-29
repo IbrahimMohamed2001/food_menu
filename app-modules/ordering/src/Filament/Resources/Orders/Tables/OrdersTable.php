@@ -11,13 +11,16 @@ use Illuminate\Database\Eloquent\Builder;
 use Modules\Ordering\Filament\Resources\Orders\Actions\OrderStatusActions;
 use Modules\Ordering\Models\Order;
 use Modules\Ordering\Models\OrderItem;
+use Modules\Ordering\Support\LateOrders;
 
 class OrdersTable
 {
     public static function configure(Table $table): Table
     {
+        $lateOrders = new LateOrders;
+
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['room', 'items']))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['room', 'items', 'latestStatusHistory']))
             ->columns([
                 TextColumn::make('id')
                     ->label('Order')
@@ -40,7 +43,12 @@ class OrdersTable
                     ->formatStateUsing(fn (int $state, Order $record): string => Money::format($state, $record->currency))
                     ->sortable(),
                 TextColumn::make('status')
-                    ->badge(),
+                    // A late order gets a second, red badge (M12). The status keeps its own color.
+                    ->state(fn (Order $record): array => $lateOrders->isLate($record)
+                        ? [$record->status, 'Late']
+                        : [$record->status])
+                    ->badge()
+                    ->color(fn (mixed $state): ?string => $state === 'Late' ? 'danger' : null),
                 TextColumn::make('created_at')
                     ->label('Placed')
                     ->since()
