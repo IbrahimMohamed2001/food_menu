@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Support\WeeklyHours;
 use Illuminate\Support\Facades\Event;
 use Modules\Menu\Models\MenuCategory;
 use Modules\Menu\Models\MenuItem;
@@ -8,6 +9,7 @@ use Modules\Ordering\Actions\ChangeOrderStatus;
 use Modules\Ordering\Enums\OrderStatus;
 use Modules\Ordering\Events\OrderPlaced;
 use Modules\Ordering\Models\FoodOrderingSetting;
+use Modules\Ordering\Models\KitchenHour;
 use Modules\Ordering\Models\Order;
 use Modules\Ordering\Models\OrderItem;
 use Modules\Rooms\Models\Device;
@@ -262,6 +264,50 @@ describe('POST /api/v1/orders', function () {
     })->with([
         'staff message' => ['Kitchen closed until 7 AM', 'Kitchen closed until 7 AM'],
         'no message' => [null, 'Ordering is paused at the moment. Please try again later.'],
+    ]);
+
+    it('returns 422 with the kitchen-closed message outside the kitchen hours', function (?string $closedMessage, string $expectedMessage) {
+        config(['app.display_timezone' => 'UTC']);
+        KitchenHour::replaceWith(new WeeklyHours([['days' => WeeklyHours::EVERY_DAY, 'opens_at' => '07:00', 'closes_at' => '23:00']]));
+        FoodOrderingSetting::current()->update(['kitchen_closed_message' => $closedMessage]);
+        $device = Device::factory()->create();
+        $menuItem = orderableMenuItem();
+        $this->travelTo('2026-11-23 23:00:00');
+
+        $response = $this->withToken(tabletToken($device))->postJson(route('api.v1.orders.store'), [
+            'items' => [['menu_item_id' => $menuItem->id, 'quantity' => 1]],
+        ]);
+
+        $response->assertUnprocessable()->assertExactJson([
+            'message' => $expectedMessage,
+            'errors' => ['ordering' => [$expectedMessage]],
+        ]);
+        $this->assertDatabaseEmpty('orders');
+    })->with([
+        'staff message' => ['The kitchen opens at 7 AM', 'The kitchen opens at 7 AM'],
+        'no message' => [null, 'The kitchen is closed at the moment. Please try again later.'],
+    ]);
+
+    it('takes an item only while one of its categories is open', function (string $time, bool $isAlsoInDrinks, bool $isTaken) {
+        config(['app.display_timezone' => 'UTC']);
+        $breakfast = MenuCategory::factory()->create();
+        $breakfast->replaceHours(new WeeklyHours([['days' => WeeklyHours::EVERY_DAY, 'opens_at' => '06:30', 'closes_at' => '10:30']]));
+        $menuItem = MenuItem::factory()->create();
+        $menuItem->categories()->attach($isAlsoInDrinks ? [$breakfast->id, MenuCategory::factory()->create()->id] : $breakfast);
+        $this->travelTo("2026-11-23 {$time}");
+
+        $response = $this->withToken(tabletToken(Device::factory()->create()))->postJson(route('api.v1.orders.store'), [
+            'items' => [['menu_item_id' => $menuItem->id, 'quantity' => 1]],
+        ]);
+
+        $isTaken
+            ? $response->assertCreated()
+            : $response->assertUnprocessable()->assertOnlyJsonValidationErrors(['items.0.menu_item_id']);
+        $this->assertDatabaseCount('orders', $isTaken ? 1 : 0);
+    })->with([
+        'during breakfast' => ['08:00', false, true],
+        'after breakfast' => ['12:00', false, false],
+        'after breakfast, also in an all-day category' => ['12:00', true, true],
     ]);
 
     it('returns 422 when the room is inactive', function () {
