@@ -157,10 +157,10 @@ The release workflow is separate: it runs only for version tags, as described un
 
 | Path | Contents |
 | --- | --- |
-| `app/` | Staff accounts and roles, the `Money` helper, the admin panel provider, `app:create-admin`; backups, the Backups page and their warnings; the Settings screen with its My preferences and Backup settings sections, and each account's alert preferences |
+| `app/` | Staff accounts and roles, the `Money` and `WeeklyHours` helpers, the admin panel provider, `app:create-admin`; backups, the Backups page and their warnings; the Settings screen with its My preferences and Backup settings sections, and each account's alert preferences |
 | `app-modules/rooms/` | Rooms, tablets and pairing codes, tablet status and app versions; the `/devices` API; tablet authentication |
-| `app-modules/menu/` | Categories and items; the `/menu` API; the demo menu |
-| `app-modules/ordering/` | Orders, the status workflow, the Pause ordering switch, staff notifications, the new-order sound, the order reminders and the charges, with their sections of the Settings screen; the `/orders` API |
+| `app-modules/menu/` | Categories, their serving hours and items; the `/menu` API; the demo menu |
+| `app-modules/ordering/` | Orders, the status workflow, the Pause ordering switch, staff notifications, the new-order sound, the kitchen hours, the order reminders and the charges, with their sections of the Settings screen; the `/orders` API |
 | `app-modules/hotel/` | The hotel profile (name and logo), its section of the Settings screen and the panel's brand; the `/hotel` API |
 | `database/seeders/` | The demo seeding entry point and the demo staff |
 | `deploy/` | The installation package (see [Installation package](#installation-package)) |
