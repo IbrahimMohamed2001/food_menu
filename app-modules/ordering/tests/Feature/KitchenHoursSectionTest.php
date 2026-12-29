@@ -55,7 +55,7 @@ it('removes the hours when the kitchen is open all day, and keeps the message fo
     expect(FoodOrderingSetting::current()->kitchen_closed_message)->toBe('The kitchen opens at 9 AM');
 });
 
-it('offers to delete a time slot only while there is another one', function () {
+it('offers to delete a time slot only while there is another one, and always keeps the slot\'s header', function () {
     $undoRepeaterFake = Repeater::fake();
     KitchenHour::replaceWith(new WeeklyHours([
         ['days' => [1], 'opens_at' => '09:00', 'closes_at' => '17:00'],
@@ -67,7 +67,8 @@ it('offers to delete a time slot only while there is another one', function () {
     Livewire::test(KitchenHoursSection::class)
         ->assertActionVisible($deleteSlot(0))
         ->callAction($deleteSlot(0))
-        ->assertActionHidden($deleteSlot(1));
+        ->assertActionHidden($deleteSlot(1))
+        ->assertSeeHtml('fi-fo-repeater-item-has-header');
 
     $undoRepeaterFake();
 });

@@ -1581,7 +1581,7 @@ What M13 delivers:
 - **The preview also refuses a closed kitchen and closed categories,** because it shares its checks with placing an order (M13).
 - **A retry keeps its order:** a checkout sent again with its `Idempotency-Key` after closing time still gets the order the first attempt placed (§6.3).
 - **Going back to All day removes the time slots,** but keeps the kitchen-closed message for the next time hours are set.
-- **The only time slot has no delete button,** because **All day** is the way to have no hours.
+- **The only time slot has no delete button,** because **All day** is the way to have no hours. Every slot has a numbered header, "Time slot 1", also without the button: Filament styles a slot's header only when it first draws it, so one that comes and goes breaks the layout.
 - **The demo hotel has no hours,** so the demo works at any time of day. Set some to try them.
 - **Browser walkthrough** in headless Chrome, with the demo data in a separate database: serving hours with two slots, one that crosses midnight, a refused slot that closes as it opens, the categories list, the kitchen hours and the Orders screen, then the menu and refused orders through the API. It led to one change: the days now read left to right. Firefox and Safari are not tested.
 

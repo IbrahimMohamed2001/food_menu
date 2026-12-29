@@ -68,6 +68,10 @@ final class WeeklyHoursEditor
                 ->defaultItems(1)
                 ->minItems(1)
                 ->maxItems(20)
+                // Labelled, so a slot has a header even without its delete button. Filament styles the
+                // header only when it first draws the slot, so one that appears later looks broken.
+                ->itemLabel('Time slot')
+                ->itemNumbers()
                 // The last slot stays: All day is the way to have no hours.
                 ->deletable(fn (Repeater $component): bool => count($component->getRawState() ?? []) > 1)
                 ->reorderable(false)
