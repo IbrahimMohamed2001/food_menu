@@ -2,6 +2,7 @@
 
 namespace Modules\Ordering\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Modules\Ordering\Database\Factories\OrderFactory;
 use Modules\Ordering\Enums\OrderStatus;
 use Modules\Rooms\Models\Device;
@@ -22,6 +24,7 @@ use Modules\Rooms\Models\Room;
 #[Fillable([
     'room_id', 'device_id', 'status', 'status_reason', 'currency',
     'subtotal', 'tax_amount', 'service_charge', 'delivery_fee', 'total', 'notes',
+    'expected_preparation_minutes',
 ])]
 class Order extends Model
 {
@@ -42,6 +45,8 @@ class Order extends Model
             'service_charge' => 'integer',
             'delivery_fee' => 'integer',
             'total' => 'integer',
+            'expected_preparation_minutes' => 'integer',
+            'last_reminded_status' => OrderStatus::class,
         ];
     }
 
@@ -85,6 +90,22 @@ class Order extends Model
     public function statusHistories(): HasMany
     {
         return $this->hasMany(OrderStatusHistory::class)->orderBy('id');
+    }
+
+    /**
+     * The change that brought the order to its current status.
+     */
+    public function latestStatusHistory(): HasOne
+    {
+        return $this->hasOne(OrderStatusHistory::class)->latestOfMany();
+    }
+
+    /**
+     * When the order reached its current status.
+     */
+    public function inStatusSince(): CarbonImmutable
+    {
+        return ($this->latestStatusHistory?->created_at ?? $this->created_at)->toImmutable();
     }
 
     /**
