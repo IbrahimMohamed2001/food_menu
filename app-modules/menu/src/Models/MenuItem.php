@@ -41,20 +41,20 @@ class MenuItem extends Model
     }
 
     /**
-     * Items that belong to at least one active category (archived items are excluded by soft deletes).
+     * Items in at least one category that is open now (archived items are excluded by soft deletes).
      */
     #[Scope]
-    protected function inActiveCategory(Builder $query): void
+    protected function inOpenCategory(Builder $query): void
     {
-        $query->whereHas('categories', fn (Builder $categories) => $categories->where('is_active', true));
+        $query->whereHas('categories', fn (Builder $categories) => $categories->open());
     }
 
     /**
-     * Items a guest can order: available, not archived, and in an active category.
+     * Items a guest can order: available, not archived, and in a category that is open now.
      */
     #[Scope]
     protected function orderable(Builder $query): void
     {
-        $query->where('is_available', true)->inActiveCategory();
+        $query->where('is_available', true)->inOpenCategory();
     }
 }

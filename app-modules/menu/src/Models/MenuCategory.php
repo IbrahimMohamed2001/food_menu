@@ -2,12 +2,15 @@
 
 namespace Modules\Menu\Models;
 
+use App\Support\WeeklyHours;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Modules\Menu\Database\Factories\MenuCategoryFactory;
 
 #[Fillable(['name', 'description', 'image', 'sort_order', 'is_active'])]
@@ -41,11 +44,55 @@ class MenuCategory extends Model
     }
 
     /**
+     * The time slots in which this category is served (M14). Without any, it is served all day.
+     */
+    public function hours(): HasMany
+    {
+        return $this->hasMany(MenuCategoryHour::class)->orderBy('id');
+    }
+
+    /**
+     * The category's serving hours, all its time slots together.
+     */
+    public function weeklyHours(): WeeklyHours
+    {
+        return new WeeklyHours($this->hours->map->only(['days', 'opens_at', 'closes_at']));
+    }
+
+    public function replaceHours(WeeklyHours $hours): void
+    {
+        DB::transaction(function () use ($hours): void {
+            $this->hours()->delete();
+            $this->hours()->createMany($hours->slots);
+        });
+
+        $this->unsetRelation('hours');
+    }
+
+    /**
      * Only categories that are switched on.
      */
     #[Scope]
     protected function active(Builder $query): void
     {
         $query->where('is_active', true);
+    }
+
+    /**
+     * Only categories guests see now: switched on, and inside their serving hours if they have any.
+     *
+     * Looks up the few categories with hours first, so WeeklyHours alone decides what is open.
+     */
+    #[Scope]
+    protected function open(Builder $query): void
+    {
+        $closedCategories = self::query()
+            ->active()
+            ->has('hours')
+            ->with('hours')
+            ->get()
+            ->reject(fn (self $category): bool => $category->weeklyHours()->isOpenNow());
+
+        $query->active()->whereKeyNot($closedCategories->modelKeys());
     }
 }

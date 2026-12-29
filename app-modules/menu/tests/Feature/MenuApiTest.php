@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\WeeklyHours;
 use Modules\Menu\Models\MenuCategory;
 use Modules\Menu\Models\MenuItem;
 use Modules\Rooms\Models\Device;
@@ -87,6 +88,26 @@ it('hides inactive categories, archived items and items only in inactive categor
         ->toBe(collect([$visible->id, $soldOut->id])->sort()->values()->all())
         ->and(collect($response->json('data.items'))->firstWhere('id', $soldOut->id)['is_available'])->toBeFalse();
 });
+
+it('hides a category outside its serving hours, with the items that no open category lists', function (string $time, array $categoryNames, array $itemNames) {
+    config(['app.display_timezone' => 'UTC']);
+    $breakfast = MenuCategory::factory()->create(['name' => 'Breakfast', 'sort_order' => 1]);
+    $drinks = MenuCategory::factory()->create(['name' => 'Drinks', 'sort_order' => 2]);
+    $breakfast->replaceHours(new WeeklyHours([['days' => WeeklyHours::EVERY_DAY, 'opens_at' => '06:30', 'closes_at' => '10:30']]));
+    $pancakes = MenuItem::factory()->create(['name' => 'Pancakes']);
+    $juice = MenuItem::factory()->create(['name' => 'Orange Juice']);
+    $breakfast->items()->attach([$pancakes->id => ['sort_order' => 1], $juice->id => ['sort_order' => 2]]);
+    $drinks->items()->attach($juice);
+    $this->travelTo("2026-11-23 {$time}");
+
+    $response = $this->withToken(menuToken())->getJson(route('api.v1.menu.show'))->assertOk();
+
+    expect($response->json('data.categories.*.name'))->toBe($categoryNames);
+    expect($response->json('data.items.*.name'))->toBe($itemNames);
+})->with([
+    'during breakfast' => ['08:00', ['Breakfast', 'Drinks'], ['Pancakes', 'Orange Juice']],
+    'after breakfast' => ['12:00', ['Drinks'], ['Orange Juice']],
+]);
 
 it('answers an unchanged menu with an empty 304 Not Modified when the tablet sends its ETag back', function () {
     $token = menuToken();

@@ -9,12 +9,14 @@ use Modules\Menu\Models\MenuItem;
 
 /**
  * The installation's single row of food-ordering settings: the Pause ordering switch, the times of the
- * order reminders (M12) and the charges (M13). Administrators change the last two on the Settings page.
+ * order reminders (M12), the charges (M13) and the message outside the kitchen hours (M14, KitchenHour).
+ * Administrators change all but the switch on the Settings page.
  *
  * Rates are in basis points (1400 means 14%), and the delivery fee in minor units.
  *
  * @property bool $is_enabled
  * @property ?string $paused_message
+ * @property ?string $kitchen_closed_message
  * @property int $default_preparation_minutes
  * @property int $preparation_grace_minutes
  * @property int $confirmed_reminder_minutes
@@ -29,7 +31,7 @@ use Modules\Menu\Models\MenuItem;
  * @property bool $is_delivery_fee_taxed
  */
 #[Fillable([
-    'is_enabled', 'paused_message', 'default_preparation_minutes', 'preparation_grace_minutes',
+    'is_enabled', 'paused_message', 'kitchen_closed_message', 'default_preparation_minutes', 'preparation_grace_minutes',
     'confirmed_reminder_minutes', 'ready_reminder_minutes', 'out_for_delivery_reminder_minutes', 'reminder_repeat_minutes',
     'service_charge_rate', 'tax_rate', 'delivery_fee', 'prices_include_tax', 'is_service_charge_taxed', 'is_delivery_fee_taxed',
 ])]

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Support\WeeklyHours;
 use Filament\Actions\Testing\TestAction;
 use Livewire\Livewire;
 use Modules\Ordering\Enums\OrderStatus;
@@ -10,6 +11,7 @@ use Modules\Ordering\Filament\Resources\Orders\OrderResource;
 use Modules\Ordering\Filament\Resources\Orders\Pages\ListOrders;
 use Modules\Ordering\Filament\Resources\Orders\Pages\ViewOrder;
 use Modules\Ordering\Models\FoodOrderingSetting;
+use Modules\Ordering\Models\KitchenHour;
 use Modules\Ordering\Models\Order;
 use Modules\Ordering\Models\OrderItem;
 use Modules\Rooms\Models\Device;
@@ -304,6 +306,18 @@ describe('pause switch', function () {
         $settings = FoodOrderingSetting::current();
         expect($settings->is_enabled)->toBeFalse()
             ->and($settings->paused_message)->toBe('Kitchen closed until 7 AM');
+    });
+
+    it('says so outside the kitchen hours, and still offers Pause', function () {
+        config(['app.display_timezone' => 'UTC']);
+        KitchenHour::replaceWith(new WeeklyHours([['days' => WeeklyHours::EVERY_DAY, 'opens_at' => '07:00', 'closes_at' => '23:00']]));
+        FoodOrderingSetting::current()->update(['kitchen_closed_message' => 'The kitchen opens at 7 AM']);
+        $this->actingAs(User::factory()->orderOperator()->create());
+        $this->travelTo('2026-11-23 23:30:00');
+
+        Livewire::test(ListOrders::class)
+            ->assertSee('Outside the kitchen hours. Guests see: “The kitchen opens at 7 AM”')
+            ->assertActionVisible(PauseOrderingAction::class);
     });
 
     it('offers Resume instead of Pause and says so while ordering is paused', function () {

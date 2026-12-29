@@ -1,7 +1,7 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, M10 on 2026-12-20, M11 on 2026-12-21 and M12 and M13 on 2026-12-29, before the pilot. Next: the pilot, or M14.
+**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, M10 on 2026-12-20, M11 on 2026-12-21 and M12, M13 and M14 on 2026-12-29, before the pilot. Next: the pilot, or M15.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
@@ -10,6 +10,7 @@
 
 | Date | Change |
 | --- | --- |
+| 2026-12-29 | M14 (Working hours) finished. A category can have serving hours, set on its form, and is hidden from the tablet outside them. Administrators set the kitchen hours, with a message for guests, in a new Kitchen hours section of the Settings screen, and ordering is closed outside them (§5.8, §9.1). The API's shape does not change: `/menu` and the refusals of `POST /orders` follow the clock (§7.4, §7.7). |
 | 2026-12-29 | M13 (Service charge, tax and delivery fee) finished. Administrators set the charges in a new Charges section, and the Settings screen's sections are now tabs (§9.1). Order totals include the charges, with menu prices with or without tax, and each order keeps the rates it was priced with (§6.2). The API gains `charges` in `/menu`, `prices_include_tax` in the order payload and `POST /orders/preview`, the exact totals of the cart (§7.4–7.6). |
 | 2026-12-29 | M12 (Order reminders) finished. An order that stays too long in one status gets a red Late badge on the Orders list, one reminder in the bell and the chime every 5 minutes until its status changes (§9.3). Administrators set the times in a new Order reminders section of the Settings screen, and each account can switch its reminders off. The API does not change. |
 | 2026-12-21 | M11 (Hotel profile, settings and staff preferences) finished. The new `hotel` module holds the hotel's name and logo, which the panel shows instead of the application's and `GET /hotel` gives the tablet before pairing (§7.3). One Settings screen has a section for each area, each with its own Save: My preferences, where administrators and order operators switch off the sound and alerts they do not want, and, for administrators, Hotel profile and Backup settings, with the nightly backup time and the disk warning levels (§9.1, §9.3). Alert defaults set by administrators were dropped: every alert is on until an account switches it off (§18.4 B question 19). |
@@ -136,7 +137,7 @@ The backend for this objective is complete. It was built in seven milestones, M0
 4. The guest opens the Food Menu section. The tablet loads the whole menu in one request.
 5. The guest browses categories and items. Sold-out items are shown as unavailable.
 6. The guest adds items and quantities to the cart, optionally with item-level and order-level notes.
-7. The guest reviews and submits the order. If staff have paused ordering, the tablet shows the pause message instead.
+7. The guest reviews and submits the order. If staff have paused ordering, or the kitchen is closed (M14), the tablet shows the message for that instead.
 8. The backend derives the room from the tablet, checks availability, prices the order from database prices, and stores it with snapshots of item names and prices.
 9. Staff see the new order in the admin panel (a live-refreshing list plus a notification bell).
 10. Staff confirm the order and move it through preparation and delivery (§5.6).
@@ -185,7 +186,7 @@ The Android app uses the Phase 1 API (§7) to:
 - Submit the order. Disable the Submit button while the request is in flight, and never retry `POST /orders` automatically (§6.3).
 - Show the confirmation with the order number, the server-calculated total and the status.
 - Poll the active order's status every 10–15 seconds and show its status changes as a timeline with their times. List the room's recent orders.
-- Show the pause message when the menu reports `ordering.enabled = false`.
+- Show the message from the menu when it reports `ordering.enabled = false`: ordering is paused, or the kitchen is closed (M14).
 
 ### 3.5 What Phase 1 left out
 
@@ -221,10 +222,10 @@ Microservices are not recommended for the MVP. They would add deployment, commun
 
 | Module | Location | Responsibility | Delivery |
 | --- | --- | --- | --- |
-| Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin`. Backups of the whole installation, since M10: they cover every module's data. Since M11, the Settings page and the list of its sections, the backup settings, and each account's alert preferences | Phase 1 |
+| Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin`. Backups of the whole installation, since M10: they cover every module's data. Since M11, the Settings page and the list of its sections, the backup settings, and each account's alert preferences. Since M14, the `WeeklyHours` helper and the editor for hours | Phase 1 |
 | Rooms | `app-modules/rooms` | Rooms, tablets (devices), pairing codes, device authentication, `/devices` API | Phase 1 |
-| Menu | `app-modules/menu` | Categories, items, availability, `/menu` API | Phase 1 |
-| Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, new-order notifications, order reminders, charges, `/orders` API | Phase 1 |
+| Menu | `app-modules/menu` | Categories and their serving hours, items, availability, `/menu` API | Phase 1 |
+| Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, kitchen hours, new-order notifications, order reminders, charges, `/orders` API | Phase 1 |
 | Hotel | `app-modules/hotel` | Hotel profile (name and logo), the panel's brand, `/hotel` API, and later the hotel's languages | Phase 2 (M11) |
 | Payments | future module | Accepted payment methods, payment preference and payment recording | Phase 4 |
 | Integrations | future module | PMS, kitchen and webhook connections | Phase 4 |
@@ -236,6 +237,7 @@ app/                              core, shared by every module
 ├─ Actions/Backups/                         CreateBackup, RestoreBackup (M10)
 ├─ Console/Commands/                        app:create-admin, app:backup, app:restore-backup, app:import-backup
 ├─ Enums/                                   StaffRole · BackupTrigger · BackupStatus · AlertPreference
+├─ Filament/Forms/WeeklyHoursEditor.php     the time-slot editor of categories and the kitchen (M14)
 ├─ Filament/Pages/Backups.php               "Backups" screen (administrators only)
 ├─ Filament/Pages/Settings.php              "Settings" screen: the sections the account may use (M11)
 ├─ Filament/Settings/                       SettingsSection, SettingsSections, My preferences, Backup settings (M11)
@@ -247,6 +249,7 @@ app/                              core, shared by every module
 ├─ Providers/Filament/AdminPanelProvider.php
 └─ Support/
    ├─ Money.php                             integer minor units ⇄ decimals, formatting
+   ├─ WeeklyHours.php                       time slots: open now, and in words for staff (M14)
    └─ Backups/                              the backups disk, pg_dump and pg_restore, disk space, warnings
 deploy/                           the installation package (M10)
 ├─ Dockerfile                               the application image
@@ -273,7 +276,7 @@ app-modules/
 ### 4.3 Module rules
 
 - **Dependency direction:** `ordering` depends on `menu`, `rooms` and core. `menu` depends on `rooms` only for the tablet-authentication middleware (`EnsureDeviceIsActive`), and `rooms` and `hotel` depend only on core. Nothing in `rooms` or `menu` references `ordering`, and nothing references `hotel`. For example, a room that has orders cannot be deleted because of the `orders.room_id` foreign key. The Rooms screen does not look for orders. It catches the database's refusal (any integrity-constraint error, SQLSTATE class `23`) and tells staff that the room has order history and should be deactivated instead.
-- **Ordering status in the menu:** the menu API reports whether ordering is paused without knowing about orders. The `menu` module defines the `ReportsOrderingStatus` contract with an always-open fallback, and the `ordering` module binds `DatabaseOrderingStatus`, which reads `food_ordering_settings`. The charges in the menu work the same way (M13), with `ReportsCharges`, `NoCharges` and `DatabaseCharges`.
+- **Ordering status in the menu:** the menu API reports whether ordering is open without knowing about orders. The `menu` module defines the `ReportsOrderingStatus` contract with an always-open fallback, and the `ordering` module binds `DatabaseOrderingStatus`, which reads `food_ordering_settings` and `kitchen_hours`. The charges in the menu work the same way (M13), with `ReportsCharges`, `NoCharges` and `DatabaseCharges`.
 - **Declared dependencies:** each module lists the modules it depends on in its own `composer.json`.
 - **Filament:** each module ships a plugin (for example `OrderingPlugin`) that discovers its resources. The module's service provider registers that plugin with `Panel::configureUsing()`, so the admin panel provider never changes when a module is added. The call belongs in the provider's `register()` method: Filament builds the panels while its own service provider boots, which happens before the modules boot.
 - **Routes:** Modular loads module route files without a middleware group or prefix, so every module wraps its API routes in `Route::middleware('api')->prefix('api/v1')->name('api.v1.')`.
@@ -327,6 +330,7 @@ Installation-level configuration, set once per hotel in `.env`:
 | `id` | bigint | Primary key. |
 | `is_enabled` | boolean, default `true` | `false` means ordering is paused. |
 | `paused_message` | string, nullable | Optional message shown to guests, e.g. "Kitchen closed until 7 AM". |
+| `kitchen_closed_message` | string, nullable | Optional message shown to guests outside the kitchen hours (M14, §5.8). |
 | `default_preparation_minutes` | unsigned smallint, default `15` | Counts for menu items without a preparation time (M12). 1–240. |
 | `preparation_grace_minutes` | unsigned smallint, default `5` | A preparing order is late this long after its expected preparation time. 0–240. |
 | `confirmed_reminder_minutes` | unsigned smallint, default `15` | 1–240. |
@@ -341,9 +345,9 @@ Installation-level configuration, set once per hotel in `.env`:
 | `is_delivery_fee_taxed` | boolean, default `false` | |
 | `created_at`, `updated_at` | timestamps | |
 
-Staff toggle this row with **Pause ordering / Resume ordering** on the Orders screen. Until kitchen hours arrive (M14, §5.8), this switch is how a hotel stops orders at night.
+Staff toggle this row with **Pause ordering / Resume ordering** on the Orders screen. It is for closures nobody planned. The kitchen hours (M14, §5.8) stop orders at night.
 
-Since M11, administrators change the other settings on the **Settings** screen (§9.1). Each of its sections edits one single-row table, created with its defaults at first use. The Order reminders (M12) and Charges (M13) sections edit the reminder times and the charges above. The others are:
+Since M11, administrators change the other settings on the **Settings** screen (§9.1). Each of its sections edits one single-row table, created with its defaults at first use. The Order reminders (M12) and Charges (M13) sections edit the reminder times and the charges above, and Kitchen hours (M14) edits the kitchen-closed message and the `kitchen_hours` table (§5.8). The others are:
 
 #### `hotel_profiles` (single row, `hotel` module)
 
@@ -474,11 +478,12 @@ The composite primary key stops an item being added to the same category twice. 
 | State | Meaning | Tablet | Orderable |
 | --- | --- | --- | --- |
 | Category inactive | Category is switched off | Category hidden | — |
+| Category closed | Outside its serving hours (M14, §5.8) | Category hidden | — |
 | Item archived (soft-deleted) | Removed from the menu, restorable | Hidden | No |
 | Item sold out (`is_available = false`) | Temporarily unavailable | Shown as unavailable | No |
-| Item available, not archived, in at least one active category | Normal | Shown | Yes |
+| Item available, not archived, in at least one active category that is open now | Normal | Shown | Yes |
 
-An item that only belongs to inactive categories is hidden and cannot be ordered. Deactivating a category therefore also stops orders from carts that still contain its items.
+An item that only belongs to inactive or closed categories is hidden and cannot be ordered. Deactivating a category, or the end of its serving hours, therefore also stops orders from carts that still contain its items.
 
 ### 5.5 Orders (`ordering` module)
 
@@ -592,9 +597,9 @@ order_item_modifiers      id, order_item_id, group_name_snapshot, option_name_sn
 - `order_items` will gain a nullable `variant_id` and a `variant_name_snapshot`.
 - Hotels that do not use variants or modifiers simply configure none.
 
-### 5.8 Future: working hours (Phase 2)
+### 5.8 Working hours (`menu` and `ordering` modules)
 
-Planned for M14 (§17.2). Until then, staff use the Pause ordering switch (§5.1). Staff set the hours on the category form and on a Kitchen hours page, with no separate schedules screen (§18.4 B, question 15).
+Delivered in M14 (§17.2). Staff set the hours on the category form and in the Kitchen hours section of the Settings screen, with no separate schedules screen (§18.4 B, question 15).
 
 ```text
 menu_category_hours     id, menu_category_id (cascade on delete), days, opens_at, closes_at, timestamps   (menu module)
@@ -602,9 +607,9 @@ kitchen_hours           id, days, opens_at, closes_at, timestamps               
 food_ordering_settings  + kitchen_closed_message (nullable)
 ```
 
-- Each row is one time slot: the days it applies to (a JSON list of ISO weekdays, 1 = Monday) and its opening and closing times. Breakfast served 06:30–10:30 from Sunday to Thursday and 07:00–11:30 on Friday and Saturday is two slots.
+- Each row is one time slot: the days it applies to (a JSON list of ISO weekdays, 1 = Monday) and its opening and closing times (`HH:MM` on the hotel's clock). It is open from the opening time until just before the closing time. Breakfast served 06:30–10:30 from Sunday to Thursday and 07:00–11:30 on Friday and Saturday is two slots.
 - A category without slots is open all day, and without kitchen slots ordering is never closed by the clock, so nothing changes for a hotel that sets no hours.
-- `App\Support\WeeklyHours` in core, like `Money`, says whether a set of slots is open at a given time and describes them for staff ("Every day 06:30–10:30"). Both modules use it, so neither depends on the other for hours.
+- `App\Support\WeeklyHours` in core, like `Money`, says whether a set of slots is open now and describes them for staff ("Every day 06:30–10:30"). Both modules use it, so neither depends on the other for hours.
 
 Rules (agreed 2026-12-15):
 
@@ -659,7 +664,7 @@ Order creation is a critical business operation. It is implemented as dedicated 
    - quantity 1–50 per line;
    - item notes up to 255 characters;
    - order notes up to 500 characters.
-3. Refuse the order if ordering is paused (error key `ordering`) or the room is inactive (error key `room`).
+3. Refuse the order if ordering is paused or the kitchen is closed (both with the error key `ordering`, §5.8), or the room is inactive (error key `room`).
 4. Load the referenced items using the orderable rule (§5.4), and report each unavailable line (`items.N.menu_item_id`).
 5. Price every line from the database.
 6. In one transaction, create the order, its items with snapshots, and the first status-history row.
@@ -822,7 +827,8 @@ The general `api` rate limiter, 120 requests a minute per device (or per IP befo
 - `charges` (M13) is what the hotel charges besides the menu prices, for a line such as "Prices are subject to 12% service charge and 14% VAT", or "Prices include 20% VAT" when `prices_include_tax` is `true`. A charge of 0 is not mentioned. The tablet never computes totals from it: the cart gets them from `POST /orders/preview` (§7.5).
 - `categories` are in display order, and each category's `item_ids` are in that category's own order.
 - Every item appears **once** in `items`, even if it belongs to several categories.
-- Sold-out items are included with `is_available: false`. Archived items and items only in inactive categories are omitted.
+- Sold-out items are included with `is_available: false`. Archived items and items only in inactive categories are omitted. A category outside its serving hours is left out like an inactive one (M14, §5.8), so the menu changes with the clock, and its `ETag` with it.
+- `ordering.enabled` is `false` while staff have paused ordering and outside the kitchen hours (M14). `ordering.message` is then the pause message or the kitchen-closed message, or `null` if staff wrote none. The pause message wins when both apply.
 - Every money value is `{ amount, currency, formatted }`, where `amount` is in minor units. In `formatted`, the space between the currency and the number is a non-breaking space (U+00A0).
 - Each `image_url` starts with the address the tablet used to reach the server, not with `APP_URL`, so the tablet loads the photos from the server it reached even when `APP_URL` is wrong (`App\Support\PublicFileUrl`). Behind a reverse proxy that terminates HTTPS, Laravel must trust the proxy's forwarded headers, or the links start with `http://`.
 - The response carries an `ETag` and `Cache-Control: no-cache, private`. A tablet that sends the `ETag` back in `If-None-Match` gets an empty `304 Not Modified` while nothing in the payload has changed, the ordering status and its message included, so it can check for changes often. The tablet keeps the last menu it loaded, with its images, and shows it while the server cannot be reached: guests browse and fill the cart, and ordering waits for the connection.
@@ -935,7 +941,7 @@ Business-rule error keys:
 - `idempotency_key`: the `Idempotency-Key` header is not a UUID, or was already used for a different order.
 - `items.N.menu_item_id`: the item on line N is not orderable.
 - `items.N.unit_price`: the price the guest saw on line N is no longer the current price; the message names the new one.
-- `ordering`: ordering is paused; the message carries the pause text.
+- `ordering`: ordering is paused, or the kitchen is closed (M14); the message carries staff's text for guests.
 - `room`: the room is inactive.
 - `status`: the order can no longer be cancelled from the tablet.
 
@@ -968,7 +974,7 @@ Every Phase 2 change is additive. Existing fields and endpoints keep their meani
 | --- | --- |
 | M11 | Delivered: `GET /hotel`, without a token, returns the hotel's name and logo URL (§7.3). |
 | M13 | Delivered: `/menu` gains `charges`. The new `POST /orders/preview` returns an order's totals without saving it. Order totals include the configured charges, and the order payload gains `prices_include_tax`, so the tablet shows the tax as added or as included. |
-| M14 | Closed categories, and items that are only in closed categories, are left out of `/menu`, as inactive ones are. Outside kitchen hours, `ordering.enabled` is `false` and `ordering.message` is the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with `items.N.menu_item_id`. |
+| M14 | Delivered: closed categories, and items that are only in closed categories, are left out of `/menu`, as inactive ones are. Outside kitchen hours, `ordering.enabled` is `false` and `ordering.message` is the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with `items.N.menu_item_id`. |
 
 M10, M12 and M15 do not change the API. HTTPS for every installation moved from M10 to Phase 4 (§2.3).
 
@@ -1026,12 +1032,12 @@ Filament is the hotel-facing administration interface at `/admin`.
 | Screen | Navigation group | Access | Main capabilities |
 | --- | --- | --- | --- |
 | Orders | Orders | Administrator, Order operator | Live list, refreshed every 10 s. Tabs Active (the default), Pending, Delivered, Rejected/Cancelled and All, each with a count. Active and Pending list the oldest orders first, the order the kitchen works in, and the other tabs the newest first. Pending count badge in the navigation. Status actions (on each row a button for the usual next step and a menu with the other allowed statuses, buttons on the order page), an order details page, Pause/Resume ordering. |
-| Menu categories | Menu | Administrator, Menu manager | Create and edit categories, activate or deactivate them, reorder by drag-and-drop. Manage each category's items and their order. |
+| Menu categories | Menu | Administrator, Menu manager | Create and edit categories, activate or deactivate them, reorder by drag-and-drop. Manage each category's items and their order. Set each category's serving hours, **All day** or time slots; the list shows them, and whether the category is open now (M14). |
 | Menu items | Menu | Administrator, Menu manager. Order operator for the sold-out switch only. | Create and edit items with image, price, categories and preparation time. Sold-out toggle in the list. Archive and restore. Order operators see the list with the **Available** switch and nothing else. |
 | Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Each room's tablet as **Online** or **Offline** (no contact for 15 minutes, or none since pairing), with its last contact and app version, and a **Tablet** filter: Online, Offline or Not paired. Pair tablet, Unpair tablet. **Pair tablet** opens a dialog with the code in large type, a Copy button (it reads "Copied" for 3 s, and also works over plain http), its expiry time, and a warning when the room already has a tablet. While the code waits to be used, the dialog checks every 3 s and switches to "Tablet paired", "expired", or "no longer works" (a newer code was issued). |
 | Staff | Hotel | Administrator | Create and edit staff accounts and roles. |
 | Backups | Hotel | Administrator | The backups on the server, newest first: when each was taken, what took it (Nightly, Before an update or Manual), its status, size and, for a failure, the reason. How full the server's disk is. **Back up now**, **Download** (streamed from disk, named after the hotel's name typed at installation and its local time, such as `nile-hotel-backup-2026-12-20-0300.zip`), **Delete** with confirmation, and **Delete selected**. The newest successful backup has no Delete and cannot be selected, so there is always one to restore (M10). |
-| Settings | Settings | Administrator, Order operator | One screen of sections, each with its own **Save** (M11) and its own tab (M13). An account with one section sees no tabs. An unsaved change stays in place while another tab is open. **My preferences**, "only for your account": the Sound, New orders, Guest cancellations and Order reminders switches (§9.3). For administrators only, "for the whole hotel": **Hotel profile**, the name and the logo (PNG, JPEG or WebP, up to 2 MB, no SVG), which the tablets show and the panel shows instead of the name, also on the login page, with the name in the browser tab; **Charges**, the service charge, the tax and the delivery fee, with switches for prices that include tax and for tax on the service charge and on the delivery fee (M13); **Order reminders**, the times after which staff are reminded of a late order (M12); and **Backup settings**, the nightly backup's time on the hotel's clock (03:00 until changed) and the two disk warning levels (80% full and less than 10 GB free). Leaving the screen with unsaved changes asks first. Saving the hotel profile does not reload the screen, and the top bar shows the new name and logo from the next page on. Menu managers do not see it. |
+| Settings | Settings | Administrator, Order operator | One screen of sections, each with its own **Save** (M11) and its own tab (M13). An account with one section sees no tabs. An unsaved change stays in place while another tab is open. **My preferences**, "only for your account": the Sound, New orders, Guest cancellations and Order reminders switches (§9.3). For administrators only, "for the whole hotel": **Hotel profile**, the name and the logo (PNG, JPEG or WebP, up to 2 MB, no SVG), which the tablets show and the panel shows instead of the name, also on the login page, with the name in the browser tab; **Kitchen hours**, all day or time slots, with the message guests see while the kitchen is closed (M14); **Charges**, the service charge, the tax and the delivery fee, with switches for prices that include tax and for tax on the service charge and on the delivery fee (M13); **Order reminders**, the times after which staff are reminded of a late order (M12); and **Backup settings**, the nightly backup's time on the hotel's clock (03:00 until changed) and the two disk warning levels (80% full and less than 10 GB free). Leaving the screen with unsaved changes asks first. Saving the hotel profile does not reload the screen, and the top bar shows the new name and logo from the next page on. Menu managers do not see it. |
 
 There is no separate Devices screen: tablet status lives on the Rooms screen. The ordering pause stays on the Orders screen rather than in Settings, because staff use it every day. Restoring a backup is a command on the server, not a panel action, because the panel cannot safely replace its own database while it runs (M10).
 
@@ -1045,7 +1051,7 @@ There is no separate Devices screen: tablet status lives on the Rooms screen. Th
 - Forward steps change the status in one click. **Mark delivered** asks for confirmation, because it ends the order. Reject and cancel open a dialog that requires the reason for the guest (up to 255 characters).
 - If another staff member changed the order first, an outdated button does nothing: Filament checks again that the step is allowed, and the page then shows the order's current status and buttons. The order never moves on twice. Two changes at the same moment are settled by the row lock in `ChangeOrderStatus`, and the later one is refused with "Status not changed" and the order's current status.
 - The details page shows the room, the guest's note, items, totals and the full status history: who changed what, when, and the reason for a rejection or cancellation. The first history row, and a guest's cancellation, read "Room tablet". A row whose staff account was deleted reads "Deleted staff account". Service charge, delivery fee and tax are shown only when they are not zero, with the rate the order was priced with, such as "Service charge (12%)". When prices include tax, the tax is below the total as "Includes VAT (14%)" (M13).
-- While ordering is paused, the Orders screen says so under its title, including the message guests see. **Pause ordering** asks for an optional guest message (up to 255 characters) and pre-fills the last one, which **Resume ordering** keeps.
+- While ordering is paused, the Orders screen says so under its title, including the message guests see. **Pause ordering** asks for an optional guest message (up to 255 characters) and pre-fills the last one, which **Resume ordering** keeps. Outside the kitchen hours the screen says so in the same place, and **Pause ordering** still works (M14).
 - Times are shown in `APP_DISPLAY_TIMEZONE`.
 
 ### 9.3 Notifications
@@ -1082,7 +1088,7 @@ Categories:
 This is a many-to-many relationship, not a single `category_id` on the item.
 
 - A category can contain many items, and an item can belong to many categories.
-- A category can be deactivated without deleting its items.
+- A category can be deactivated without deleting its items, or have serving hours, such as a breakfast menu (§5.8).
 - An item can be marked sold out or archived without being deleted, and order history is never affected.
 - Categories have their own display order. Items have a separate order inside each category.
 - The API lists each item once, and categories reference item IDs, so an item in several categories is never duplicated.
@@ -1306,13 +1312,13 @@ This central service is not the hotel's food-ordering backend and is not require
 
 | Area | Behavior covered |
 | --- | --- |
-| Core | `Money` conversion and formatting. Generic JSON 404 for the API. Panel access for every role, and no public registration. The staff policy matrix and the Staff screen, including self-protection. `app:create-admin`. |
+| Core | `Money` conversion and formatting. `WeeklyHours` (M14): the first and last minute of a slot, slots that cross midnight, the hotel's clock, and the hours in words. Generic JSON 404 for the API. Panel access for every role, and no public registration. The staff policy matrix and the Staff screen, including self-protection. `app:create-admin`. |
 | Rooms | Pairing with valid, expired, used and unknown codes, and code normalization. A replacement tablet revokes the old token. The pairing rate limit. `/devices/me`. A revoked token gets 401, and a staff session cannot call the API. The Pair tablet dialog (the code, its expiry, the warning for a room that already has a tablet, and its live status) and Unpair. Deleting a room that has orders is refused with "deactivate it instead". The app version from `X-App-Version`, including blank and overlong headers. The 15-minute online rule, and the Rooms screen's tablet status, app version and Tablet filter. |
-| Menu | Payload shape, no duplicate items, and pivot order. Inactive categories and archived items are excluded, and sold-out items are flagged. Photo links follow the address of the request. The `ETag`, and `304 Not Modified` until the menu changes. Prices are stored in minor units. The item policy matrix and role restrictions, including the order operators' sold-out switch. The menu reports the pause switch. |
-| Ordering API | Room and prices come from the server even when the client sends them. Snapshots are stored and survive price changes. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping, and another room's order returns 404. `status_history`: its order, its fields, and where it appears. Idempotency keys: a retry returns the original order even after the menu changed, a key reused for another body or not a UUID is refused, keys belong to one tablet, and two attempts saved at the same moment place one order. The price the guest saw. Guest cancellation: pending only, `422` `status` otherwise, `404` outside the room's 24 hours. |
+| Menu | Payload shape, no duplicate items, and pivot order. Inactive categories and archived items are excluded, and sold-out items are flagged. Photo links follow the address of the request. The `ETag`, and `304 Not Modified` until the menu changes. Prices are stored in minor units. The item policy matrix and role restrictions, including the order operators' sold-out switch. The menu reports the pause switch. Serving hours (M14): a closed category and the items only in it are hidden, and the category form and list set, check and show the hours. |
+| Ordering API | Room and prices come from the server even when the client sends them. Snapshots are stored and survive price changes. An unavailable item leaves no partial order. Line and quantity limits. Paused ordering, a closed kitchen, an item whose categories are all closed and an inactive room are refused. `OrderPlaced` fires. 24-hour room scoping, and another room's order returns 404. `status_history`: its order, its fields, and where it appears. Idempotency keys: a retry returns the original order even after the menu changed, a key reused for another body or not a UUID is refused, keys belong to one tablet, and two attempts saved at the same moment place one order. The price the guest saw. Guest cancellation: pending only, `422` `status` otherwise, `404` outside the room's 24 hours. |
 | Status workflow | The full `OrderStatus` transition matrix (unit test). Required reasons and history rows. A stale copy of an order cannot bypass the transition check. A guest cancellation records the tablet, and loses to a staff confirmation saved first. |
 | Charges (M13) | The pricing formulas with prices with and without tax, with each switch, and rounding half up in both modes. An order keeps its charges and rates after the settings change. The preview: its totals match the placed order, it saves nothing, refuses what `POST /orders` refuses, and does not use up order attempts. The charges in the menu. The Charges section and its limits. The order page's charge lines in both tax modes. |
-| Orders screen | Access per role, tabs and counts, oldest or newest first per tab, the pending badge, the next-step button and menu for every status, one-click steps, the Mark delivered confirmation, an outdated button that cannot move an order on, reasons for reject, the order page, and Pause and Resume with the guest message. New-order and guest-cancellation notifications: who gets them, what they say, and that a failed notification still places or cancels the order. A change from the tablet reads "Room tablet". The new-order sound: it chimes for an order that arrives after the panel opened, also across a page change, only once across two tabs, and is left out for menu managers. Order reminders (M12): when each status is late, with the default and changed times. The Late badge. One bell notification per status and its text, who gets it, and a failure that is tried again. The chime and its repeat, across pages and tabs, and for accounts that switched it off. The expected preparation time saved on the order. The Order reminders section and its limits. |
+| Orders screen | Access per role, tabs and counts, oldest or newest first per tab, the pending badge, the next-step button and menu for every status, one-click steps, the Mark delivered confirmation, an outdated button that cannot move an order on, reasons for reject, the order page, and Pause and Resume with the guest message. The Kitchen hours section, and the closed kitchen on the Orders screen (M14). New-order and guest-cancellation notifications: who gets them, what they say, and that a failed notification still places or cancels the order. A change from the tablet reads "Room tablet". The new-order sound: it chimes for an order that arrives after the panel opened, also across a page change, only once across two tabs, and is left out for menu managers. Order reminders (M12): when each status is late, with the default and changed times. The Late badge. One bell notification per status and its text, who gets it, and a failure that is tried again. The chime and its repeat, across pages and tabs, and for accounts that switched it off. The expected preparation time saved on the order. The Order reminders section and its limits. |
 | Demo data | Seeding is refused in production before it writes anything. Staff, rooms, the menu from the demo file and orders in every status are created as the README documents. |
 | Backups (M10) | A backup holds the dump and the images, and the cache tables only empty, so a restore brings back no lock. A failed copy is recorded and reported, and a backup that would leave less than 2 GB free is skipped, whatever the disk's size. A second backup cannot start while one runs. Restoring replaces the database and the images, and a failed database restore leaves the images as they were. Backup IDs from links and selections are checked, so a crafted ID reaches no other file. The newest successful backup cannot be deleted. The nightly schedule in the hotel's time zone. The commands to back up, restore with confirmation and import a downloaded backup. The Backups page: access, Back up now, Delete, and Delete selected keeping the newest. The download for administrators only. The warnings: a failed or missing nightly backup, the hour of grace, a new installation, and the disk once it is 80% full with less than 10 GB free, shown once per session to administrators only. |
 
@@ -1567,6 +1573,18 @@ What M13 delivers:
 - **Tablet:** a closed category is hidden, like an inactive one, so a guest at noon does not see the breakfast menu. An item stays visible while any of its categories is open. Outside kitchen hours, `ordering.enabled` is `false` with the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with the usual error key `items.N.menu_item_id`.
 - **Not in M14:** hours on single items (§18.4 B), and date exceptions such as holidays (Phase 5).
 
+**Delivered 2026-12-29**, before the pilot. Choices made on the way:
+
+- **One rule for what is open:** `WeeklyHours` alone decides, for categories and for the kitchen. The database query for the menu and for orders asks it which categories are closed and leaves those out, rather than repeating the midnight rule in SQL.
+- **The pause message wins** when ordering is paused outside the kitchen hours, because staff wrote it for that moment.
+- **The Orders screen says when the kitchen is closed,** where it says that ordering is paused, so staff are not left wondering why no orders arrive.
+- **The preview also refuses a closed kitchen and closed categories,** because it shares its checks with placing an order (M13).
+- **A retry keeps its order:** a checkout sent again with its `Idempotency-Key` after closing time still gets the order the first attempt placed (§6.3).
+- **Going back to All day removes the time slots,** but keeps the kitchen-closed message for the next time hours are set.
+- **The only time slot has no delete button,** because **All day** is the way to have no hours. Every slot has a numbered header, "Time slot 1", also without the button: Filament styles a slot's header only when it first draws it, so one that comes and goes breaks the layout.
+- **The demo hotel has no hours,** so the demo works at any time of day. Set some to try them.
+- **Browser walkthrough** in headless Chrome, with the demo data in a separate database: serving hours with two slots, one that crosses midnight, a refused slot that closes as it opens, the categories list, the kitchen hours and the Orders screen, then the menu and refused orders through the API. It led to one change: the days now read left to right. Firefox and Safari are not tested.
+
 #### M15: Reports, order history and audit log
 
 **Why last:** revenue figures mean something only once the charges are part of the totals (M13).
@@ -1638,7 +1656,7 @@ What M13 delivers:
 | Staff preferences | Delivered in M11. Per account: the sound and which alerts, as switches under My preferences on the Settings screen. Every alert is on until the account switches it off, and the account stores only what it switched off. Administrators do not see other accounts' choices (agreed 2026-12-17, 2026-12-20 and 2026-12-21). Browser notifications come with HTTPS in Phase 4. |
 | Order reminders | Delivered in M12 (§9.3). For orders that stay too long in one status, found by the panel's own check, with no extra process (agreed 2026-12-17). |
 | Charges | Delivered in M13. Service charge, tax and delivery fee, with prices with or without tax, chosen per hotel (§6.2). |
-| Working hours | Phase 2, M14 (§5.8). Category hours, set on the category form, and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
+| Working hours | Delivered in M14 (§5.8). Category hours, set on the category form, and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
 | Audit log | Phase 2, M15. Our own table and screen, no package. |
 | PMS integration | Phase 4. |
 

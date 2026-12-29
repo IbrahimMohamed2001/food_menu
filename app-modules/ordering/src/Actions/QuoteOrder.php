@@ -3,11 +3,13 @@
 namespace Modules\Ordering\Actions;
 
 use Modules\Menu\Models\MenuItem;
+use Modules\Ordering\Exceptions\KitchenClosedException;
 use Modules\Ordering\Exceptions\MenuItemsUnavailableException;
 use Modules\Ordering\Exceptions\MenuPricesChangedException;
 use Modules\Ordering\Exceptions\OrderingPausedException;
 use Modules\Ordering\Exceptions\RoomInactiveException;
 use Modules\Ordering\Models\FoodOrderingSetting;
+use Modules\Ordering\Models\KitchenHour;
 use Modules\Ordering\Support\OrderPricing;
 use Modules\Ordering\Support\OrderQuote;
 use Modules\Rooms\Models\Device;
@@ -26,6 +28,7 @@ final class QuoteOrder
      * @param  array<int, array{menu_item_id: int|string, quantity: int|string, notes?: string|null, unit_price?: int|string|null}>  $lines
      *
      * @throws OrderingPausedException
+     * @throws KitchenClosedException
      * @throws RoomInactiveException
      * @throws MenuItemsUnavailableException
      * @throws MenuPricesChangedException
@@ -36,6 +39,10 @@ final class QuoteOrder
 
         if (! $settings->is_enabled) {
             throw new OrderingPausedException($settings->paused_message);
+        }
+
+        if (! KitchenHour::weeklyHours()->isOpenNow()) {
+            throw new KitchenClosedException($settings->kitchen_closed_message);
         }
 
         $room = $device->room;

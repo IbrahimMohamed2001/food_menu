@@ -14,6 +14,7 @@ use Livewire\Livewire;
 use Modules\Menu\Contracts\ReportsCharges;
 use Modules\Menu\Contracts\ReportsOrderingStatus;
 use Modules\Ordering\Filament\Settings\ChargesSection;
+use Modules\Ordering\Filament\Settings\KitchenHoursSection;
 use Modules\Ordering\Filament\Settings\OrderRemindersSection;
 use Modules\Ordering\Livewire\NewOrderAlert;
 use Modules\Ordering\Models\Order;
@@ -26,7 +27,7 @@ class OrderingServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        // Replaces the menu module's fallbacks with the real Pause ordering switch and charges.
+        // Replaces the menu module's fallbacks with the real Pause ordering switch, kitchen hours and charges.
         $this->app->bind(ReportsOrderingStatus::class, DatabaseOrderingStatus::class);
         $this->app->bind(ReportsCharges::class, DatabaseCharges::class);
 
@@ -50,6 +51,7 @@ class OrderingServiceProvider extends ServiceProvider
         // Registered by name, because Livewire only finds unregistered class components in app/Livewire.
         Livewire::addComponent(name: 'ordering.new-order-alert', class: NewOrderAlert::class);
 
+        app(SettingsSections::class)->add(KitchenHoursSection::class);
         app(SettingsSections::class)->add(ChargesSection::class);
         app(SettingsSections::class)->add(OrderRemindersSection::class);
     }
