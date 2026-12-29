@@ -18,13 +18,13 @@ class MenuController extends Controller
     /**
      * GET /api/v1/menu
      *
-     * Two queries: active categories, and their items (archived items are dropped by the soft-delete scope).
+     * The categories that are open now, and their items (archived items are dropped by the soft-delete scope).
      * Every item is listed once; categories reference items by id in their own order.
      */
     public function show(Request $request, ReportsOrderingStatus $orderingStatus, ReportsCharges $charges): JsonResponse
     {
         $categories = MenuCategory::query()
-            ->active()
+            ->open()
             ->with('items')
             ->orderBy('sort_order')
             ->orderBy('id')
