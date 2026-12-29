@@ -22,7 +22,7 @@ class MyPreferencesSection extends SettingsSection
         return 10;
     }
 
-    protected function getHeading(): string
+    public static function getHeading(): string
     {
         return 'My preferences';
     }

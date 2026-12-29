@@ -50,7 +50,10 @@ abstract class SettingsSection extends Component implements HasActions, HasSchem
      */
     abstract public static function getSort(): int;
 
-    abstract protected function getHeading(): string;
+    /**
+     * The section's title, also on its tab.
+     */
+    abstract public static function getHeading(): string;
 
     /**
      * Says whom the section applies to: only this account, or the whole hotel.
@@ -104,7 +107,7 @@ abstract class SettingsSection extends Component implements HasActions, HasSchem
         return $schema
             ->components([
                 Form::make([
-                    Section::make($this->getHeading())
+                    Section::make(static::getHeading())
                         ->description($this->getDescription())
                         ->schema($this->getFields())
                         ->footer([
@@ -130,7 +133,7 @@ abstract class SettingsSection extends Component implements HasActions, HasSchem
 
     protected function getSavedNotification(): Notification
     {
-        return Notification::make()->success()->title(sprintf('%s saved', $this->getHeading()));
+        return Notification::make()->success()->title(sprintf('%s saved', static::getHeading()));
     }
 
     public function render(): View

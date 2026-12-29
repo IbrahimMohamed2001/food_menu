@@ -29,17 +29,17 @@ final class SettingsSections
     }
 
     /**
-     * The Livewire names of the sections the account may use, in their order on the page.
+     * The sections the account may use, in their order on the page: each heading, keyed by the
+     * section's Livewire name.
      *
-     * @return list<string>
+     * @return array<string, string>
      */
     public function visibleTo(User $user): array
     {
         return collect($this->sections)
             ->filter(fn (string $section): bool => $section::canView($user))
             ->sortBy(fn (string $section): int => $section::getSort())
-            ->map(fn (string $section): string => self::livewireName($section))
-            ->values()
+            ->mapWithKeys(fn (string $section): array => [self::livewireName($section) => $section::getHeading()])
             ->all();
     }
 

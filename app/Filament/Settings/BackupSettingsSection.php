@@ -25,7 +25,7 @@ class BackupSettingsSection extends SettingsSection
         return 30;
     }
 
-    protected function getHeading(): string
+    public static function getHeading(): string
     {
         return 'Backup settings';
     }

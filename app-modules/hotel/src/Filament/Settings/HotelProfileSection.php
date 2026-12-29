@@ -25,7 +25,7 @@ class HotelProfileSection extends SettingsSection
         return 20;
     }
 
-    protected function getHeading(): string
+    public static function getHeading(): string
     {
         return 'Hotel profile';
     }
