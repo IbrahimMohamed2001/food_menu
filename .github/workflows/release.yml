@@ -1,4 +1,4 @@
-# Builds and publishes the installation package's image for a release (PLAN.md §17.2, M10).
+# Builds and publishes the installation package's image for a release (PLAN.md §2.5, M10).
 #
 # Pushing a tag such as v1.2.0 builds the image for amd64 and arm64, each on its own kind of
 # runner, then installs the amd64 image with deploy/tests/smoke-test.sh. Only when that passes is

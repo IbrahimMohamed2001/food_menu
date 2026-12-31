@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# The application image of the installation package (M10, PLAN.md §17.2).
+# The application image of the installation package (M10, PLAN.md §2.5).
 #
 # PHP 8.5 with FrankenPHP's web server, the code with its production dependencies, and PostgreSQL
 # 18's client tools for the backups. The same image runs the web server and the scheduler. Build it
