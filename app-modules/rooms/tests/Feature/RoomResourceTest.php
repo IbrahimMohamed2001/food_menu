@@ -117,7 +117,7 @@ it('opens a dialog showing a code that pairs a tablet to the room', function () 
     $page->assertHasNoErrors()
         ->assertActionMounted(ShowPairingCodeAction::getDefaultName())
         ->assertMountedActionModalSee(['Pair a tablet with room 105', $code]);
-    expect((new PairDevice)->execute($code, 'Room 105 tablet', null)->room_id)->toBe($room->id);
+    expect(app(PairDevice::class)->execute($code, 'Room 105 tablet', null)->room_id)->toBe($room->id);
 });
 
 it('does not allow deleting a room with an active paired device', function () {

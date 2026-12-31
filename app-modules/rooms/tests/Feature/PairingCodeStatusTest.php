@@ -48,7 +48,7 @@ it('switches to "Tablet paired" and stops checking once a tablet uses the code',
     $pairingCode = DevicePairingCode::factory()->for($room)->create(['code_hash' => hash('sha256', 'K7Q2XM4P')]);
     $dialog = Livewire::test(PairingCodeStatus::class, ['room' => $room, 'pairingCodeId' => $pairingCode->id, 'code' => 'K7Q2-XM4P']);
     $this->travelTo('2026-12-14 10:04:00');
-    (new PairDevice)->execute('k7q2xm4p', 'Room 305 tablet', null);
+    app(PairDevice::class)->execute('k7q2xm4p', 'Room 305 tablet', null);
 
     $dialog->call('$refresh');
 
