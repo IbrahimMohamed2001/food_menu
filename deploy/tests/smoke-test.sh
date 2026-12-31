@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The release test of the installation package (PLAN.md §16, deployment checks; §17.2, M10).
+# The release test of the installation package (PLAN.md §16, deployment checks; §2.5, M10).
 #
 #   deploy/tests/smoke-test.sh <image> <version> [<previous version>]
 #
