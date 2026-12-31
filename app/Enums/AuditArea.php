@@ -9,6 +9,7 @@ use Filament\Support\Contracts\HasLabel;
  */
 enum AuditArea: string implements HasLabel
 {
+    case Orders = 'orders';
     case Menu = 'menu';
     case Ordering = 'ordering';
     case Rooms = 'rooms';
@@ -19,6 +20,7 @@ enum AuditArea: string implements HasLabel
     public function getLabel(): string
     {
         return match ($this) {
+            self::Orders => 'Orders',
             self::Menu => 'Menu',
             self::Ordering => 'Pause ordering',
             self::Rooms => 'Rooms and tablets',
