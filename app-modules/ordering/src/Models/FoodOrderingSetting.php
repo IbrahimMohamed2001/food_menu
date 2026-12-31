@@ -3,9 +3,11 @@
 namespace Modules\Ordering\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Modules\Menu\Models\MenuItem;
+use Modules\Ordering\Observers\FoodOrderingSettingObserver;
 
 /**
  * The installation's single row of food-ordering settings: the Pause ordering switch, the times of the
@@ -35,6 +37,7 @@ use Modules\Menu\Models\MenuItem;
     'confirmed_reminder_minutes', 'ready_reminder_minutes', 'out_for_delivery_reminder_minutes', 'reminder_repeat_minutes',
     'service_charge_rate', 'tax_rate', 'delivery_fee', 'prices_include_tax', 'is_service_charge_taxed', 'is_delivery_fee_taxed',
 ])]
+#[ObservedBy(FoodOrderingSettingObserver::class)]
 class FoodOrderingSetting extends Model
 {
     /**
