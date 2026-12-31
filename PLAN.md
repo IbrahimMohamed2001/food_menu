@@ -1,7 +1,7 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, M10 on 2026-12-20, M11 on 2026-12-21 and M12, M13 and M14 on 2026-12-29, before the pilot. Next: the pilot, or M15.
+**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, M10 on 2026-12-20, M11 on 2026-12-21 and M12, M13 and M14 on 2026-12-29 and M15 on 2026-12-31, before the pilot. Phase 2's milestones are all delivered. Next: the pilot.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
@@ -10,6 +10,7 @@
 
 | Date | Change |
 | --- | --- |
+| 2026-12-31 | M15 (Reports, order history and audit log) finished. The dashboard shows administrators and order operators how many orders are in each status now, and administrators the sales, the busiest hours and the best sellers (§9.4). The Orders screen filters by room and date, and administrators export the listed orders as CSV (§9.2). The Audit log screen lists what staff changed, and keeps it for 6 months until administrators choose another time in Settings (§5.1, §5.11). The API does not change. |
 | 2026-12-29 | M14 (Working hours) finished. A category can have serving hours, set on its form, and is hidden from the tablet outside them. Administrators set the kitchen hours, with a message for guests, in a new Kitchen hours section of the Settings screen, and ordering is closed outside them (§5.8, §9.1). The API's shape does not change: `/menu` and the refusals of `POST /orders` follow the clock (§7.4, §7.7). |
 | 2026-12-29 | M13 (Service charge, tax and delivery fee) finished. Administrators set the charges in a new Charges section, and the Settings screen's sections are now tabs (§9.1). Order totals include the charges, with menu prices with or without tax, and each order keeps the rates it was priced with (§6.2). The API gains `charges` in `/menu`, `prices_include_tax` in the order payload and `POST /orders/preview`, the exact totals of the cart (§7.4–7.6). |
 | 2026-12-29 | M12 (Order reminders) finished. An order that stays too long in one status gets a red Late badge on the Orders list, one reminder in the bell and the chime every 5 minutes until its status changes (§9.3). Administrators set the times in a new Order reminders section of the Settings screen, and each account can switch its reminders off. The API does not change. |
@@ -222,7 +223,7 @@ Microservices are not recommended for the MVP. They would add deployment, commun
 
 | Module | Location | Responsibility | Delivery |
 | --- | --- | --- | --- |
-| Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin`. Backups of the whole installation, since M10: they cover every module's data. Since M11, the Settings page and the list of its sections, the backup settings, and each account's alert preferences. Since M14, the `WeeklyHours` helper and the editor for hours | Phase 1 |
+| Core: staff & access | `app/` | Staff users and roles, panel access, `Money` helper, admin panel provider, `app:create-admin`. Backups of the whole installation, since M10: they cover every module's data. Since M11, the Settings page and the list of its sections, the backup settings, and each account's alert preferences. Since M14, the `WeeklyHours` helper and the editor for hours. Since M15, the audit log, its recorder and screen, and the dashboard page that the modules add widgets to | Phase 1 |
 | Rooms | `app-modules/rooms` | Rooms, tablets (devices), pairing codes, device authentication, `/devices` API | Phase 1 |
 | Menu | `app-modules/menu` | Categories and their serving hours, items, availability, `/menu` API | Phase 1 |
 | Ordering | `app-modules/ordering` | Orders, pricing, status workflow, pause switch, kitchen hours, new-order notifications, order reminders, charges, `/orders` API | Phase 1 |
@@ -236,20 +237,27 @@ Microservices are not recommended for the MVP. They would add deployment, commun
 app/                              core, shared by every module
 ├─ Actions/Backups/                         CreateBackup, RestoreBackup (M10)
 ├─ Console/Commands/                        app:create-admin, app:backup, app:restore-backup, app:import-backup
-├─ Enums/                                   StaffRole · BackupTrigger · BackupStatus · AlertPreference
+├─ Enums/                                   StaffRole · BackupTrigger · BackupStatus · AlertPreference · AuditArea
 ├─ Filament/Forms/WeeklyHoursEditor.php     the time-slot editor of categories and the kitchen (M14)
 ├─ Filament/Pages/Backups.php               "Backups" screen (administrators only)
+├─ Filament/Pages/Dashboard.php             the page for the modules' dashboard widgets (M15)
 ├─ Filament/Pages/Settings.php              "Settings" screen: the sections the account may use (M11)
-├─ Filament/Settings/                       SettingsSection, SettingsSections, My preferences, Backup settings (M11)
+├─ Filament/Settings/                       SettingsSection, SettingsSections, My preferences, Backup settings (M11), Audit log (M15)
+├─ Filament/Tables/DateRangeFilter.php      date filter on the hotel's clock (M15)
+├─ Filament/Resources/AuditEntries/         "Audit log" screen (administrators only, M15)
 ├─ Filament/Resources/Users/                "Staff" screen (administrators only)
 ├─ Http/                                    backup download, backup warnings
 ├─ Models/User.php                          role, panel access, alert preferences
 ├─ Models/BackupSetting.php                 single-row backup settings (M11)
+├─ Models/AuditEntry.php, AuditSetting.php  the audit log, and how long it is kept (M15)
+├─ Observers/                               record changes to accounts and settings in the audit log (M15)
 ├─ Policies/UserPolicy.php
 ├─ Providers/Filament/AdminPanelProvider.php
 └─ Support/
    ├─ Money.php                             integer minor units ⇄ decimals, formatting
    ├─ WeeklyHours.php                       time slots: open now, and in words for staff (M14)
+   ├─ AuditLog.php                          the recorder every module calls (M15)
+   ├─ HotelDay.php                          when days start on the hotel's clock (M15)
    └─ Backups/                              the backups disk, pg_dump and pg_restore, disk space, warnings
 deploy/                           the installation package (M10)
 ├─ Dockerfile                               the application image
@@ -266,10 +274,10 @@ app-modules/
    ├─ routes/                    versioned API routes
    ├─ database/{migrations,factories,seeders}
    ├─ src/
-   │  ├─ Models, Actions, Enums, Events, Listeners, Exceptions, Policies, Providers
+   │  ├─ Models, Actions, Enums, Events, Listeners, Observers, Exceptions, Policies, Providers
    │  ├─ Http/{Controllers/Api/V1, Requests, Resources, Middleware}
-   │  ├─ Filament/Resources, Filament/Settings (its sections of the Settings screen)
-   │  └─ <Name>Plugin.php        registers the module's Filament resources
+   │  ├─ Filament/Resources, Filament/Settings (its sections of the Settings screen), Filament/Widgets (dashboard)
+   │  └─ <Name>Plugin.php        registers the module's Filament resources and widgets
    └─ tests/
 ```
 
@@ -367,6 +375,14 @@ Since M11, administrators change the other settings on the **Settings** screen (
 | `nightly_time_changed_at` | timestamp, nullable | When an administrator last changed the time, so a backup due at the new time before the change is not reported as missing. |
 | `disk_warning_percent` | unsigned tinyint, default `80` | 50–99. |
 | `disk_warning_free_gigabytes` | unsigned integer, default `10` | 3–100,000, above the fixed 2 GB that a backup must leave free (`config/backups.php`). |
+| `created_at`, `updated_at` | timestamps | |
+
+#### `audit_settings` (single row, core)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint | Primary key. |
+| `retention_months` | unsigned smallint, default `6` | How long audit entries are kept (M15, §5.11). 1–120. |
 | `created_at`, `updated_at` | timestamps | |
 
 Do not add settings for hypothetical features. Add them when a real feature and use case exist.
@@ -512,7 +528,7 @@ An item that only belongs to inactive or closed categories is hidden and cannot 
 | `last_reminded_status` | string(20), nullable | The last status staff were reminded about in the bell, so each status is reminded once (M12). |
 | `created_at`, `updated_at` | timestamps | `created_at` is the time the order was placed. |
 
-Indexes: (`room_id`, `created_at`) for tablet history, (`status`, `created_at`) for the staff screen, and a unique (`device_id`, `idempotency_key`), so each tablet's key places one order.
+Indexes: (`room_id`, `created_at`) for tablet history, (`status`, `created_at`) for the staff screen, (`created_at`) for the date filter and the dashboard (M15), and a unique (`device_id`, `idempotency_key`), so each tablet's key places one order.
 
 #### `order_items`
 
@@ -540,6 +556,8 @@ Indexes: (`room_id`, `created_at`) for tablet history, (`status`, `created_at`) 
 | `changed_by_device_id` | FK `devices`, nullable, null on delete | Tablet that made the change: a guest cancelling their pending order (M8). The first row has neither: `orders.device_id` records the tablet that placed the order. |
 | `note` | string, nullable | The reason for reject or cancel. Empty for every other change. |
 | `created_at` | timestamp | When the change happened. |
+
+Index: (`new_status`, `created_at`), for the orders delivered today on the dashboard (M15).
 
 This audit trail supports operational reporting and investigating issues. Order status stays separate from the future payment status (§5.9).
 
@@ -649,6 +667,25 @@ Moved from Phase 2 to Phase 4 (agreed 2026-12-15). This design stays as the star
 - The hotel's languages and its default language are settings of the `hotel` module.
 - The API answers in the language of the tablet's `Accept-Language` header, falls back to the default language for a missing translation, and names the language it used in `Content-Language`.
 - `order_items` gains `name_translations`: the item's name in every offered language when the order was placed. `name_snapshot` keeps the default-language name, so staff screens and reports do not change.
+
+### 5.11 Audit log (core)
+
+#### `audit_log` (M15)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | bigint | Primary key. |
+| `user_id` | bigint, nullable, indexed | The staff account. No foreign key, so entries outlive the account. `null` for a change made on the server, such as `app:create-admin`. |
+| `user_name` | string, nullable | The account's name at the time. |
+| `area` | string(20) | `menu`, `ordering`, `rooms`, `staff`, `backups` or `settings` (`App\Enums\AuditArea`). |
+| `description` | text | The change in plain words, such as "Changed the price of Fruit Salad from EGP 60.00 to EGP 65.00". Never a password. |
+| `created_at` | timestamp, indexed | |
+
+- **What is recorded:** items (name, price, sold out, preparation time, description, photo, archiving), categories, their hours and the items in them, rooms, tablets paired and unpaired, staff accounts, roles and changed passwords, pausing and resuming, every hotel-wide setting, and backups downloaded or deleted. One entry for each changed field.
+- **What is not:** the display order, personal alert preferences, and order status changes, which have their own history (§5.5).
+- **How:** `App\Support\AuditLog` writes every entry. Model observers call it for edits, and the actions and pages for the rest. A change made with a query instead of a model fires no events, so it must call the recorder itself.
+- **A paired tablet** is recorded under the staff member who issued the code, because the tablet has no account.
+- **Retention:** `model:prune` runs every night at 04:00 on the hotel's clock and deletes entries older than `audit_settings.retention_months`.
 
 ---
 
@@ -1003,8 +1040,11 @@ M10, M12 and M15 do not change the API. HTTPS for every installation moved from 
 | Menu items: mark sold out and available again | ✓ | ✓ | ✓ |
 | Rooms and tablet pairing | ✓ | – | – |
 | Staff accounts | ✓ | – | – |
+| Dashboard: orders in each status, delivered today | ✓ | – | ✓ |
+| Dashboard: sales, busiest hours, best sellers. CSV export of orders | ✓ | – | – |
+| Audit log | ✓ | – | – |
 
-- Permissions are enforced by Laravel policies plus a `pause-ordering` gate. Hiding a button is never a substitute for backend authorization.
+- Permissions are enforced by Laravel policies plus gates, such as `pause-ordering` and `view-reports` (the sales on the dashboard and the CSV export, M15). Hiding a button is never a substitute for backend authorization.
 - `OrderPolicy` allows `viewAny`, `view` and `changeStatus` to administrators and order operators. Filament treats a policy method that does not exist as allowed, so the policy denies `create`, `update` and `delete` explicitly: orders only come from tablets.
 - `MenuItemPolicy` allows `viewAny` and `changeAvailability` to order operators as well, so they see the Items list with only the **Available** switch (M7). Every other ability stays with administrators and menu managers, and the categories screen stays closed to order operators.
 - Administrators cannot delete their own account or change their own role.
@@ -1031,13 +1071,15 @@ Filament is the hotel-facing administration interface at `/admin`.
 
 | Screen | Navigation group | Access | Main capabilities |
 | --- | --- | --- | --- |
-| Orders | Orders | Administrator, Order operator | Live list, refreshed every 10 s. Tabs Active (the default), Pending, Delivered, Rejected/Cancelled and All, each with a count. Active and Pending list the oldest orders first, the order the kitchen works in, and the other tabs the newest first. Pending count badge in the navigation. Status actions (on each row a button for the usual next step and a menu with the other allowed statuses, buttons on the order page), an order details page, Pause/Resume ordering. |
+| Dashboard | – | Administrator, Order operator | The first page after signing in (M15, §9.4). Menu managers have nothing on it, so they go straight to Menu categories and do not see it in the sidebar. |
+| Orders | Orders | Administrator, Order operator | Live list, refreshed every 10 s. Tabs Active (the default), Pending, Delivered, Rejected/Cancelled and All, each with a count. Active and Pending list the oldest orders first, the order the kitchen works in, and the other tabs the newest first. Pending count badge in the navigation. Status actions (on each row a button for the usual next step and a menu with the other allowed statuses, buttons on the order page), an order details page, Pause/Resume ordering. Filters by room and by the date placed, and **Export CSV** for administrators (M15). |
 | Menu categories | Menu | Administrator, Menu manager | Create and edit categories, activate or deactivate them, reorder by drag-and-drop. Manage each category's items and their order. Set each category's serving hours, **All day** or time slots; the list shows them, and whether the category is open now (M14). |
 | Menu items | Menu | Administrator, Menu manager. Order operator for the sold-out switch only. | Create and edit items with image, price, categories and preparation time. Sold-out toggle in the list. Archive and restore. Order operators see the list with the **Available** switch and nothing else. |
 | Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Each room's tablet as **Online** or **Offline** (no contact for 15 minutes, or none since pairing), with its last contact and app version, and a **Tablet** filter: Online, Offline or Not paired. Pair tablet, Unpair tablet. **Pair tablet** opens a dialog with the code in large type, a Copy button (it reads "Copied" for 3 s, and also works over plain http), its expiry time, and a warning when the room already has a tablet. While the code waits to be used, the dialog checks every 3 s and switches to "Tablet paired", "expired", or "no longer works" (a newer code was issued). |
 | Staff | Hotel | Administrator | Create and edit staff accounts and roles. |
 | Backups | Hotel | Administrator | The backups on the server, newest first: when each was taken, what took it (Nightly, Before an update or Manual), its status, size and, for a failure, the reason. How full the server's disk is. **Back up now**, **Download** (streamed from disk, named after the hotel's name typed at installation and its local time, such as `nile-hotel-backup-2026-12-20-0300.zip`), **Delete** with confirmation, and **Delete selected**. The newest successful backup has no Delete and cannot be selected, so there is always one to restore (M10). |
-| Settings | Settings | Administrator, Order operator | One screen of sections, each with its own **Save** (M11) and its own tab (M13). An account with one section sees no tabs. An unsaved change stays in place while another tab is open. **My preferences**, "only for your account": the Sound, New orders, Guest cancellations and Order reminders switches (§9.3). For administrators only, "for the whole hotel": **Hotel profile**, the name and the logo (PNG, JPEG or WebP, up to 2 MB, no SVG), which the tablets show and the panel shows instead of the name, also on the login page, with the name in the browser tab; **Kitchen hours**, all day or time slots, with the message guests see while the kitchen is closed (M14); **Charges**, the service charge, the tax and the delivery fee, with switches for prices that include tax and for tax on the service charge and on the delivery fee (M13); **Order reminders**, the times after which staff are reminded of a late order (M12); and **Backup settings**, the nightly backup's time on the hotel's clock (03:00 until changed) and the two disk warning levels (80% full and less than 10 GB free). Leaving the screen with unsaved changes asks first. Saving the hotel profile does not reload the screen, and the top bar shows the new name and logo from the next page on. Menu managers do not see it. |
+| Audit log | Hotel | Administrator | What staff changed, newest first: when, who, the area and the change in plain words (M15, §5.11). Search, and filters by staff member (deleted accounts included), area and date. Nothing on it can be changed. |
+| Settings | Settings | Administrator, Order operator | One screen of sections, each with its own **Save** (M11) and its own tab (M13). An account with one section sees no tabs. An unsaved change stays in place while another tab is open. **My preferences**, "only for your account": the Sound, New orders, Guest cancellations and Order reminders switches (§9.3). For administrators only, "for the whole hotel": **Hotel profile**, the name and the logo (PNG, JPEG or WebP, up to 2 MB, no SVG), which the tablets show and the panel shows instead of the name, also on the login page, with the name in the browser tab; **Kitchen hours**, all day or time slots, with the message guests see while the kitchen is closed (M14); **Charges**, the service charge, the tax and the delivery fee, with switches for prices that include tax and for tax on the service charge and on the delivery fee (M13); **Order reminders**, the times after which staff are reminded of a late order (M12); and **Backup settings**, the nightly backup's time on the hotel's clock (03:00 until changed) and the two disk warning levels (80% full and less than 10 GB free); and **Audit log**, how many months entries are kept (6 until changed, M15). Leaving the screen with unsaved changes asks first. Saving the hotel profile does not reload the screen, and the top bar shows the new name and logo from the next page on. Menu managers do not see it. |
 
 There is no separate Devices screen: tablet status lives on the Rooms screen. The ordering pause stays on the Orders screen rather than in Settings, because staff use it every day. Restoring a backup is a command on the server, not a panel action, because the panel cannot safely replace its own database while it runs (M10).
 
@@ -1052,6 +1094,8 @@ There is no separate Devices screen: tablet status lives on the Rooms screen. Th
 - If another staff member changed the order first, an outdated button does nothing: Filament checks again that the step is allowed, and the page then shows the order's current status and buttons. The order never moves on twice. Two changes at the same moment are settled by the row lock in `ChangeOrderStatus`, and the later one is refused with "Status not changed" and the order's current status.
 - The details page shows the room, the guest's note, items, totals and the full status history: who changed what, when, and the reason for a rejection or cancellation. The first history row, and a guest's cancellation, read "Room tablet". A row whose staff account was deleted reads "Deleted staff account". Service charge, delivery fee and tax are shown only when they are not zero, with the rate the order was priced with, such as "Service charge (12%)". When prices include tax, the tax is below the total as "Includes VAT (14%)" (M13).
 - While ordering is paused, the Orders screen says so under its title, including the message guests see. **Pause ordering** asks for an optional guest message (up to 255 characters) and pre-fills the last one, which **Resume ordering** keeps. Outside the kitchen hours the screen says so in the same place, and **Pause ordering** still works (M14).
+- **Filters (M15):** by room, and by the date the order was placed, on the hotel's clock with both dates included. They apply to the open tab. The counts on the tabs stay those of all orders.
+- **Export CSV (M15, administrators):** downloads the orders of the open tab that match the filters and the search, oldest first, one row each: number, time placed, room, status, items, subtotal, service charge, delivery fee, tax, whether prices include it, total, currency, time delivered, and the reason of a rejection or cancellation. Amounts are plain numbers. Text that a spreadsheet would run as a formula gets an apostrophe in front. The file is made while it downloads, not by Filament's export, which needs a queue worker the installation package does not have.
 - Times are shown in `APP_DISPLAY_TIMEZONE`.
 
 ### 9.3 Notifications
@@ -1069,6 +1113,15 @@ Every new order, and every order a guest cancels from the tablet, sends a databa
 - Browsers play sound only after a click or key press on the page. Until then the panel shows an **Enable sound** button next to the bell, and clicking it plays the chime once as a test. Any other click or key press enables the sound too. Chrome keeps the sound enabled on pages opened by clicking a link, so the button usually shows once per tab, but blocks it again after a reload or a typed address, until the next click. A new order that arrives while the sound is blocked does not chime, and the button stays visible.
 - **Backup warnings (M10):** administrators get a toast notification on the panel's pages when the nightly backup failed (with the reason), when it had not run an hour after its time, and when the server's disk reaches both levels administrators set on the **Settings** screen, 80% full and less than 10 GB free until changed, so a large disk with room to spare does not warn. Each warning stays until it is closed, has an **Open Backups** button, and shows once per session. A new failure shows again. Only full page loads check, not Livewire's polls. An installation newer than the last nightly time is not warned that it missed it, and neither is a backup that was due at a new time before an administrator chose it.
 - The navigation badge with the pending count refreshes only when staff move to another page. The bell and the Orders list poll by themselves. A dedicated Kitchen Display System can later provide a focused kitchen workflow without making the admin panel responsible for every operational need.
+
+### 9.4 Dashboard
+
+Delivered in M15. The `ordering` module adds the widgets, and each decides who sees it.
+
+- **Orders now** (administrators and order operators): how many orders are Pending, Confirmed, Preparing, Ready and Out for delivery, and how many were delivered today. Refreshed every 10 seconds, and each figure opens its orders. An order counts as delivered today by the time it was delivered.
+- **Sales** (administrators): orders, revenue and the average time from order to delivery, for today and for the last 7 days, today included. Refreshed every minute. Orders counts every order placed. Revenue is the full total of the delivered ones, charges and tax included, on the day they were **placed**, so it matches a CSV export of the Delivered tab for the same dates.
+- **Busiest hours** and **Best-selling items** (administrators): orders placed in each hour of the day, and the five items sold most in delivered orders with their sales before charges, both over the last 30 days.
+- Days start at midnight on the hotel's clock.
 
 ---
 
@@ -1290,7 +1343,8 @@ This central service is not the hotel's food-ordering backend and is not require
 - Track device `last_seen_at`.
 - Monitor queue failures once queues are used.
 - Warn administrators when the nightly backup fails or does not run, and when the server's disk fills up (M10).
-- Define log retention and privacy practices.
+- Record what staff change in the audit log, kept for 6 months until administrators choose another time (M15).
+- Define log retention and privacy practices for the application's own logs.
 - Document installation, update, backup and restore procedures (M10).
 
 ---
@@ -1319,6 +1373,8 @@ This central service is not the hotel's food-ordering backend and is not require
 | Status workflow | The full `OrderStatus` transition matrix (unit test). Required reasons and history rows. A stale copy of an order cannot bypass the transition check. A guest cancellation records the tablet, and loses to a staff confirmation saved first. |
 | Charges (M13) | The pricing formulas with prices with and without tax, with each switch, and rounding half up in both modes. An order keeps its charges and rates after the settings change. The preview: its totals match the placed order, it saves nothing, refuses what `POST /orders` refuses, and does not use up order attempts. The charges in the menu. The Charges section and its limits. The order page's charge lines in both tax modes. |
 | Orders screen | Access per role, tabs and counts, oldest or newest first per tab, the pending badge, the next-step button and menu for every status, one-click steps, the Mark delivered confirmation, an outdated button that cannot move an order on, reasons for reject, the order page, and Pause and Resume with the guest message. The Kitchen hours section, and the closed kitchen on the Orders screen (M14). New-order and guest-cancellation notifications: who gets them, what they say, and that a failed notification still places or cancels the order. A change from the tablet reads "Room tablet". The new-order sound: it chimes for an order that arrives after the panel opened, also across a page change, only once across two tabs, and is left out for menu managers. Order reminders (M12): when each status is late, with the default and changed times. The Late badge. One bell notification per status and its text, who gets it, and a failure that is tried again. The chime and its repeat, across pages and tabs, and for accounts that switched it off. The expected preparation time saved on the order. The Order reminders section and its limits. |
+| Reports (M15) | The dashboard's figures at the edges of the hotel's day, revenue from delivered orders only, orders delivered after midnight, and who sees which widget. The room and date filters. The CSV export: its columns, the open tab and filters, Arabic names, quotes, and text that looks like a formula. |
+| Audit log (M15) | What each kind of change records and under whom: edits, the sold-out switch, hours, pairing, pause, settings and backups. Hours saved unchanged, alert preferences and a stronger hash at sign-in record nothing. Entries keep the name of a deleted account. The nightly cleanup and its setting. Only administrators open the screen, and its filters. |
 | Demo data | Seeding is refused in production before it writes anything. Staff, rooms, the menu from the demo file and orders in every status are created as the README documents. |
 | Backups (M10) | A backup holds the dump and the images, and the cache tables only empty, so a restore brings back no lock. A failed copy is recorded and reported, and a backup that would leave less than 2 GB free is skipped, whatever the disk's size. A second backup cannot start while one runs. Restoring replaces the database and the images, and a failed database restore leaves the images as they were. Backup IDs from links and selections are checked, so a crafted ID reaches no other file. The newest successful backup cannot be deleted. The nightly schedule in the hotel's time zone. The commands to back up, restore with confirmation and import a downloaded backup. The Backups page: access, Back up now, Delete, and Delete selected keeping the newest. The download for administrators only. The warnings: a failed or missing nightly backup, the hour of grace, a new installation, and the disk once it is 80% full with less than 10 GB free, shown once per session to administrators only. |
 
@@ -1589,10 +1645,18 @@ What M13 delivers:
 
 **Why last:** revenue figures mean something only once the charges are part of the totals (M13).
 
-- **Dashboard** (Administrators): orders and revenue today and this week, the average time from order to delivery, the busiest hours and the best-selling items. Totals per payment method wait for payments (Phase 4).
-- **Order history:** date-range and room filters on the Orders screen, and a CSV export of the filtered orders for accounting.
-- **Audit log** (Administrators): a read-only screen of who changed what and when, in plain words, such as "Changed the price of Fruit Salad from EGP 60.00 to EGP 65.00" or "Paired a tablet to room 305". It covers prices, sold-out states, categories and their hours, rooms, tablet pairing, staff accounts and roles, the charges and the pause switch, with filters by staff member, area and date. Order status changes keep their own history (§5.5).
-- **Built in-house** (§18.4 B): one `audit_log` table in core and a small recorder, called by the action classes (pairing, pause and resume) and by model hooks on the fields that matter. Packages such as `spatie/laravel-activitylog` record changes but bring no screen, so the screen would be ours either way. How long entries are kept is decided when M15 starts.
+- **Dashboard** (§9.4): for administrators and order operators, the orders in each status now and those delivered today. For administrators, orders, revenue and the average time to delivery today and in the last 7 days, the busiest hours and the best-selling items. Totals per payment method wait for payments (Phase 4).
+- **Order history** (§9.2): room and date filters on the Orders screen, and a CSV export of the filtered orders for accounting.
+- **Audit log** (§5.11): a read-only screen for administrators of who changed what and when, in plain words, with filters by staff member, area and date.
+- **Built in-house** (§18.4 B): one table and a small recorder in core. Packages such as `spatie/laravel-activitylog` record changes but bring no screen, so the screen would be ours either way.
+
+**Delivered 2026-12-31**, before the pilot. The questions settled when it started are in §18.4 B (16 and 31–35). Choices made on the way:
+
+- **The card with Sign out is gone from the dashboard.** Signing out stays in the user menu at the top right. Without it a menu manager's dashboard would be empty, so they go straight to Menu categories.
+- **Moving an item in or out of a category is recorded too,** because it can hide the item from guests. The pivot table has a model for this, `MenuListing`.
+- **Orders in another currency are left out of the revenue,** because amounts in two currencies cannot be added up. This matters only if `APP_CURRENCY` was changed.
+- **Two new indexes** on the order tables keep the dashboard and the date filter fast as orders add up over the years.
+- **Browser walkthrough** in headless Chrome, with 400 more orders in a separate database, as each of the three roles: the dashboard on a desktop and a phone, light and dark, the filters, the CSV download, the audit log and its setting. It led to three changes: solid bars in the chart, which were too pale to see, no description above the Sales cards, which pushed them off a phone's screen, and the audit log's breadcrumb. Firefox and Safari are not tested.
 
 ---
 
@@ -1657,7 +1721,8 @@ What M13 delivers:
 | Order reminders | Delivered in M12 (§9.3). For orders that stay too long in one status, found by the panel's own check, with no extra process (agreed 2026-12-17). |
 | Charges | Delivered in M13. Service charge, tax and delivery fee, with prices with or without tax, chosen per hotel (§6.2). |
 | Working hours | Delivered in M14 (§5.8). Category hours, set on the category form, and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
-| Audit log | Phase 2, M15. Our own table and screen, no package. |
+| Audit log | Delivered in M15 (§5.11). Our own table and screen, no package. Entries are kept for 6 months until administrators choose another time (agreed 2026-12-31). |
+| Reports | Delivered in M15 (§9.4). Revenue counts delivered orders on the day they were placed. Order operators see the order counts, and only administrators the sales and the CSV export (agreed 2026-12-31). |
 | PMS integration | Phase 4. |
 
 ### 18.2 What changed from the initial plan
@@ -1719,7 +1784,7 @@ These choices were made while building the Orders screen and were agreed on 2026
 | 13 | M14 | Should single items have hours too? | No. Categories cover breakfast and late-night menus. |
 | 14 | M14 | Are closed categories shown with their hours, or hidden? | Hidden, like inactive categories. |
 | 15 | M14 | How do staff set the hours: on the category form and a Kitchen hours page, or as named schedules on their own screen that categories pick from? | On the category form and a Kitchen hours page (§5.8). Hotels have one to three timed categories, so a shared schedule rarely saves work, and staff set the hours where they edit the category. |
-| 16 | M15 | Does the audit log use a package or our own table? | Our own table and screen. The packages record changes but bring no screen. How long entries are kept is decided when M15 starts. |
+| 16 | M15 | Does the audit log use a package or our own table? | Our own table and screen. The packages record changes but bring no screen. How long they are kept: question 31. |
 | 17 | Phase 4 | Do menu translations use a package or our own small cast? | Decided when that work is planned: our own, unless a package's Filament forms are fully customizable. |
 | 18 | M11 | Are preferences kept per account or per computer? | Per account, also where staff share one. Shared accounts are discouraged, but each hotel decides (agreed 2026-12-17). |
 | 19 | M11 | Who decides the preference defaults? | Nobody since 2026-12-21: every alert is on until the account switches it off. Defaults set by administrators (agreed 2026-12-17) were dropped as a setting nobody had asked for, and can return if a hotel asks. Hotel-wide settings stay with administrators. |
@@ -1734,6 +1799,11 @@ These choices were made while building the Orders screen and were agreed on 2026
 | 28 | Hosting | Can a cloud hotel go live before HTTPS? | No. Until HTTPS arrives, only on-premises installations go live, because over the internet plain HTTP exposes staff passwords and orders to every network along the way. The pilot hotel is on-premises (agreed 2026-12-20). |
 | 29 | M11 | What happens to browser notifications while installations run over plain HTTP? | They move to Phase 4 with HTTPS, because browsers allow them only on HTTPS pages. M11 keeps the sound and the choice of alerts (agreed 2026-12-20). |
 | 30 | M10 | How do the backup and disk warnings work? | As Filament toast notifications for administrators, with a link to the Backups page. The disk warning needs both levels, 80% full and less than 10 GB free, because a large disk that is 80% full, such as 2 TB with 400 GB free, still has room for many backups. Both levels are fixed in M10 and become settings in M11. A backup that would leave less than 2 GB free is skipped and counts as failed, because a full disk stops the database from saving orders. The 2 GB is the same on every disk and stays fixed: a share of the disk, such as 5% of 2 TB, would stop backups with 100 GB still free. The newest successful backup cannot be deleted, so one is always there to restore (agreed 2026-12-20). |
+| 31 | M15 | How long are audit entries kept? | 6 months, and administrators change it in Settings, from 1 to 120 months (agreed 2026-12-31). |
+| 32 | M15 | Which orders count as revenue, and on which day? | Delivered orders, at their full total with charges and tax, on the day they were placed (agreed 2026-12-31). |
+| 33 | M15 | What is "this week" on the dashboard? | The last 7 days, today included, because the first day of the week differs by country. The busiest hours and best sellers cover the last 30 days (agreed 2026-12-31). |
+| 34 | M15 | Who sees the reports? | Order operators see how many orders are in each status and how many were delivered today. The sales, the charts and the CSV export are for administrators (agreed 2026-12-31). |
+| 35 | M15 | What does the audit log cover beyond the plan? | Every hotel-wide setting, and backups downloaded or deleted, because a backup holds all of the hotel's data (agreed 2026-12-31). |
 
 ---
 
