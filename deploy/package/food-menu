@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The one command of a hotel's installation (PLAN.md §17.2, M10). Run it from its folder on the
+# The one command of a hotel's installation (PLAN.md §2.5, M10). Run it from its folder on the
 # server, such as /opt/food-menu, as a user who may run Docker. README.md in the same folder is the
 # installation guide.
 #

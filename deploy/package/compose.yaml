@@ -1,4 +1,4 @@
-# One hotel's installation (PLAN.md §17.2, M10). Run it through ./food-menu, which writes .env.
+# One hotel's installation (PLAN.md §2.5, M10). Run it through ./food-menu, which writes .env.
 #
 #   app        the admin panel and the tablets' API, on the server's port 80 (plain HTTP until Phase 4)
 #   scheduler  the nightly backup, and the cleanup of old audit entries

@@ -1,29 +1,31 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 and 2026-12-31 as milestones M7–M16 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, M10 on 2026-12-20, M11 on 2026-12-21 and M12, M13 and M14 on 2026-12-29 and M15 and M16 on 2026-12-31, before the pilot. Phase 2's milestones are all delivered. Next: the pilot.
+**Status:** Phase 1 (MVP) delivered 2026-12-14 and Phase 2 (operational improvements) delivered 2026-12-31 (§3). Phase 3 (configurable menu options) agreed 2026-12-31 as milestones M17–M20 (§17.2), with its decisions in §18.5. Next: M17. The pilot at one hotel (§17.3) runs independently of it.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
 
-> **How to read this document.** Sections 1–2 describe the product and how it is deployed, and section 3 summarizes what Phase 1 delivered. Sections 4–11 describe the technical design as built, plus the designs sketched for Phase 2 and later. Section 12 is the roadmap, section 17 holds the Phase 2 milestones, and section 18 lists every decision: the Phase 2 decisions are in §18.4, and the tablet-app questions left for later in §18.3. When the implementation and this document disagree, fix whichever is wrong in the same change.
+> **How to read this document.** Sections 1–2 describe the product and how it is deployed, and section 3 summarizes what Phases 1 and 2 delivered. Sections 4–11 describe the technical design as built, plus the designs sketched for later phases. Section 12 is the roadmap, section 17 holds the workflow, the next milestones and the pilot, and section 18 lists every decision: the Phase 2 decisions are in §18.4, the Phase 3 decisions in §18.5, and the tablet-app questions left for later in §18.3. When the implementation and this document disagree, fix whichever is wrong in the same change.
 
 | Date | Change |
 | --- | --- |
-| 2026-12-31 | M16 (Realistic demo data) added and finished. The demo hotel has 60 days of orders and an audit log that tell the same story, three order operators in shifts, and charges (§17.2). The audit log now also records every status change of an order, with tabs that separate the orders from the other changes (§5.11). The API does not change. |
+| 2026-12-31 | Phase 3 agreed as milestones M17–M20: item sizes, option groups, ordering with options, and a demo hotel that uses them (§17.2, §18.5). The design in §5.7 is updated to match, with the planned API additions in §7.9. |
+| 2026-12-31 | Phase 2 complete. The milestone-by-milestone record is replaced by a summary of what Phase 2 delivered (§3.6), and the installation package has its own section (§2.5). Git history keeps the detail of each milestone. |
+| 2026-12-31 | M16 (Realistic demo data) added and finished. The demo hotel has 60 days of orders and an audit log that tell the same story, three order operators in shifts, and charges. The audit log now also records every status change of an order, with tabs that separate the orders from the other changes (§5.11). The API does not change. |
 | 2026-12-31 | M15 (Reports, order history and audit log) finished. The dashboard shows administrators and order operators how many orders are in each status now, and administrators the sales, the busiest hours and the best sellers (§9.4). The Orders screen filters by room and date, and administrators export the listed orders as CSV (§9.2). The Audit log screen lists what staff changed, and keeps it for 6 months until administrators choose another time in Settings (§5.1, §5.11). The API does not change. |
 | 2026-12-29 | M14 (Working hours) finished. A category can have serving hours, set on its form, and is hidden from the tablet outside them. Administrators set the kitchen hours, with a message for guests, in a new Kitchen hours section of the Settings screen, and ordering is closed outside them (§5.8, §9.1). The API's shape does not change: `/menu` and the refusals of `POST /orders` follow the clock (§7.4, §7.7). |
 | 2026-12-29 | M13 (Service charge, tax and delivery fee) finished. Administrators set the charges in a new Charges section, and the Settings screen's sections are now tabs (§9.1). Order totals include the charges, with menu prices with or without tax, and each order keeps the rates it was priced with (§6.2). The API gains `charges` in `/menu`, `prices_include_tax` in the order payload and `POST /orders/preview`, the exact totals of the cart (§7.4–7.6). |
 | 2026-12-29 | M12 (Order reminders) finished. An order that stays too long in one status gets a red Late badge on the Orders list, one reminder in the bell and the chime every 5 minutes until its status changes (§9.3). Administrators set the times in a new Order reminders section of the Settings screen, and each account can switch its reminders off. The API does not change. |
 | 2026-12-21 | M11 (Hotel profile, settings and staff preferences) finished. The new `hotel` module holds the hotel's name and logo, which the panel shows instead of the application's and `GET /hotel` gives the tablet before pairing (§7.3). One Settings screen has a section for each area, each with its own Save: My preferences, where administrators and order operators switch off the sound and alerts they do not want, and, for administrators, Hotel profile and Backup settings, with the nightly backup time and the disk warning levels (§9.1, §9.3). Alert defaults set by administrators were dropped: every alert is on until an account switches it off (§18.4 B question 19). |
-| 2026-12-20 | M10 (Installation package) finished. A hotel server runs the system from one Docker Compose setup with `./food-menu`: install, update and rollback, backup, restore, and import of a downloaded backup. Administrators manage the backups on a Backups page and get toast warnings, for the disk once it is 80% full with less than 10 GB free. A backup must leave 2 GB free. Release tags build, test and publish the images (§9, §16, §17.2). |
-| 2026-12-17 | M10 changed. HTTPS, with the hotel's name and its certificate, moves to Phase 4 until the company decides on a domain, and the pilot runs over plain HTTP until then (§2.3). Backups stay on the server: nightly, before every update and on demand. Administrators download and delete them from the panel, and are warned when a backup fails or the disk fills up. Encrypted backups move to Phase 4, and the usual on-premises server is a CM5 device (§17.2, §18.4 B). |
-| 2026-12-17 | Phase 2 extended. M11 gains staff preferences: each account chooses its alerts, including browser notifications that still work after a reload, from defaults set by administrators. The new M12 reminds staff of orders that stay too long in one status. Charges, working hours and reports become M13–M15 (§17.2, §18.4 B). |
+| 2026-12-20 | M10 (Installation package) finished. A hotel server runs the system from one Docker Compose setup with `./food-menu`: install, update and rollback, backup, restore, and import of a downloaded backup. Administrators manage the backups on a Backups page and get toast warnings, for the disk once it is 80% full with less than 10 GB free. A backup must leave 2 GB free. Release tags build, test and publish the images (§2.5, §9, §16). |
+| 2026-12-17 | M10 changed. HTTPS, with the hotel's name and its certificate, moves to Phase 4 until the company decides on a domain, and the pilot runs over plain HTTP until then (§2.3). Backups stay on the server: nightly, before every update and on demand. Administrators download and delete them from the panel, and are warned when a backup fails or the disk fills up. Encrypted backups move to Phase 4, and the usual on-premises server is a CM5 device (§2.3, §18.4 B). |
+| 2026-12-17 | Phase 2 extended. M11 gains staff preferences: each account chooses its alerts, including browser notifications that still work after a reload, from defaults set by administrators. The new M12 reminds staff of orders that stay too long in one status. Charges, working hours and reports become M13–M15 (§18.4 B). |
 | 2026-12-16 | M9 (Staff alerts and tablet health) finished. The admin panel plays a sound for every new order (§9.3), and the Rooms screen shows each tablet as Online or Offline with its last contact and app version, which tablets report in `X-App-Version` (§5.3, §7.3, §9.1). |
 | 2026-12-16 | M8 (Unreliable connections) finished. `POST /orders` takes an `Idempotency-Key` and an optional `unit_price` per line, `GET /menu` answers `304 Not Modified` to its `ETag`, and the new `POST /orders/{id}/cancel` lets the guest cancel a pending order, with a notification for staff (§6.3, §7). The status history records the tablet that made a change (§5.5). |
 | 2026-12-16 | M7 (Phase 1 follow-ups) finished. The Orders list changes status in one click and lists the kitchen's queue oldest first (§9), modules register their own panel plugins (§4.3), photo links follow the tablet's address (§7.4), and order operators can mark items sold out (§8.2). The kept Phase 1 choices move to §18.1. |
-| 2026-12-15 | Phase 2 agreed (§17.2, §18.4). Every installation uses HTTPS, and internet is an installation requirement (§2.3). New milestones cover unreliable connections (M8) and an installation package (M10), and a pilot at one hotel follows M10. Payments and the multi-language menu move to Phase 4. Questions about the tablet app are listed for later (§18.3). |
-| 2026-12-14 | Phase 1 complete. The milestone-by-milestone record is replaced by a summary of what Phase 1 delivered (§3), and Phase 2 is proposed as milestones M7–M14 (§17.2), with the decisions it needs (§18.4). Git history keeps the detail of each Phase 1 milestone. |
+| 2026-12-15 | Phase 2 agreed (§18.4). Every installation uses HTTPS, and internet is an installation requirement (§2.3). New milestones cover unreliable connections (M8) and an installation package (M10), and a pilot at one hotel follows M10. Payments and the multi-language menu move to Phase 4. Questions about the tablet app are listed for later (§18.3). |
+| 2026-12-14 | Phase 1 complete. The milestone-by-milestone record is replaced by a summary of what Phase 1 delivered (§3), and Phase 2 is proposed as milestones M7–M14, with the decisions it needs (§18.4). Git history keeps the detail of each Phase 1 milestone. |
 | 2026-11-23 | Implementation plan agreed: database, code modules, money, devices, status workflow and deferred scope. Phase 1 starts, in milestones M0–M6. |
 | — | Initial planning baseline. |
 
@@ -91,7 +93,7 @@ Each hotel's contract decides where its installation runs:
 - **Cloud:** a cloud server, reached over the internet.
 - **On-premises:** a server, mini PC or Raspberry Pi device on the hotel's network, usually a device built on the Raspberry Pi Compute Module 5 (CM5). Tablets and staff reach it over the local network.
 
-Both use the same installation package (M10, §17.2) and follow the same rules (agreed 2026-12-15):
+Both use the same installation package (M10, §2.5) and follow the same rules (agreed 2026-12-15):
 
 - **HTTPS everywhere, with no HTTP mode.** Staff passwords, tablet tokens and orders never travel unencrypted, on any network.
 - **A name for each hotel.** Each installation gets a name, such as `nile-hotel.<company-domain>`, and a trusted Let's Encrypt certificate that renews automatically. A trusted certificate needs a domain name, on-premises too: no certificate authority issues one for a local address such as `192.168.1.10`, which thousands of networks share. An on-premises server proves it owns its name through a DNS record (the DNS-01 challenge), so it never has to be reachable from the internet. The DNS credentials on each server can change only that hotel's record.
@@ -119,11 +121,26 @@ The company maintains one source codebase and deploys compatible releases to eac
 
 Avoid maintaining customer-specific forks unless there is a strong business reason. Hotel-specific behavior should not become scattered conditional logic throughout controllers and models.
 
+### 2.5 Installation package
+
+Every hotel is installed, updated and backed up the same tested way, with one command, `./food-menu` (M10). `deploy/package/README.md` is the installer's guide, with the installation checklist.
+
+- **Services:** one Docker Compose setup with the application, PostgreSQL 18 and a scheduler, which is the application's image running `schedule:work`. The application image builds on FrankenPHP, PHP with its own web server. FrankenPHP is built on Caddy, so HTTPS can later be switched on in the same container. There is no queue worker (§11.1).
+- **Releases:** a version tag such as `v1.0.0` builds the images for amd64 and arm64 in GitHub Actions, installs the amd64 image with the smoke test (§16), and only then publishes them to GitHub's container registry. The repository is public, so servers need no registry password. Each hotel runs the version written in its `.env` and never updates by itself.
+- **The package travels inside every image.** Installing unpacks it from the release's image, and an update brings the new release's `compose.yaml`, guide and command, so the three always match the image.
+- **Install:** `./food-menu install` asks for the hotel's name, currency, time zone and the server's address, writes `.env` with generated secrets, starts the services, runs the migrations, creates the first administrator and takes the first backup.
+- **Backups are files, not database rows,** because a restore replaces the database. Each is a zip of the database and the uploaded images in the `backups` volume, with a JSON manifest beside it. The cache tables are copied empty, because a restored cache would bring back the lock of the backup that was running. Backups are not encrypted until Phase 4, and each holds all of the hotel's data.
+- **Restore:** `./food-menu restore` first turns the dump into SQL, so a damaged dump fails before anything changes, then empties the schema and loads the SQL in one transaction. That also removes tables a newer release added. The images are replaced only after that. `./food-menu import <file>` adds a downloaded backup to a new server.
+- **Update and rollback:** `./food-menu update <version>` takes a backup, pulls the new version and restarts, and the migrations run on start. PostgreSQL rolls back only the migration that failed, and the earlier migrations of the same update stay applied, so `./food-menu rollback` restores that backup and starts the previous version.
+- **Nightly backup:** the scheduler checks every minute whether it is the time administrators set, so a new time applies without a restart.
+
 ---
 
-## 3. Phase 1: MVP (Delivered)
+## 3. Phases 1 and 2 (Delivered)
 
-### 3.1 Objective
+Sections 3.1 to 3.5 describe Phase 1, the MVP, and section 3.6 describes what Phase 2 added.
+
+### 3.1 Phase 1 objective
 
 Phase 1 had one end-to-end objective:
 
@@ -179,20 +196,20 @@ The backend for this objective is complete. It was built in seven milestones, M0
 
 ### 3.4 What the tablet app does
 
-The Android app uses the Phase 1 API (§7) to:
+The Android app uses the Phase 1 API (§7) to do the following. §3.6 lists its part in Phase 2.
 
 - Offer a backend URL setting and a pairing screen (typed code).
 - Store the device token securely (Android Keystore-backed storage) and return to the pairing screen on `401`.
 - Load the menu (`GET /api/v1/menu`) and show categories and items with name, description, image, price and availability.
 - Keep a cart: add items, change quantities, remove items, and add optional item-level and order-level notes.
-- Submit the order. Disable the Submit button while the request is in flight, and never retry `POST /orders` automatically (§6.3).
+- Submit the order. Disable the Submit button while the request is in flight, and never retry `POST /orders` automatically without an `Idempotency-Key` (§6.3).
 - Show the confirmation with the order number, the server-calculated total and the status.
 - Poll the active order's status every 10–15 seconds and show its status changes as a timeline with their times. List the room's recent orders.
 - Show the message from the menu when it reports `ordering.enabled = false`: ordering is paused, or the kitchen is closed (M14).
 
 ### 3.5 What Phase 1 left out
 
-**Planned for Phase 2** (§17.2): the Phase 1 follow-ups, protection against duplicate orders and lost connections (idempotency keys, a cached menu, guest cancellation of a pending order), staff alerts and tablet health, an installation package, the hotel profile, tax, service charge and delivery fee, working hours, and reports with an audit log. The tax, service charge and delivery fee stayed at 0 until M13.
+**Delivered in Phase 2** (§3.6): the Phase 1 follow-ups, protection against duplicate orders and lost connections (idempotency keys, a cached menu, guest cancellation of a pending order), staff alerts and tablet health, an installation package, the hotel profile, tax, service charge and delivery fee, working hours, and reports with an audit log. The tax, service charge and delivery fee stayed at 0 until M13.
 
 **Later phases, or not planned** (§12):
 
@@ -209,6 +226,68 @@ The Android app uses the Phase 1 API (§7) to:
 - Multi-hotel shared database or centralized runtime tenancy.
 
 The design leaves room for these features without implementing them prematurely.
+
+### 3.6 What Phase 2 delivered
+
+Phase 2 made the MVP ready for daily use in a hotel. It was built in ten milestones, M7 to M16, between 2026-12-15 and 2026-12-31. Every API change was additive (§7.9), so a tablet on an older app version keeps working.
+
+| # | Milestone | What it delivered | Finished |
+| --- | --- | --- | --- |
+| M7 | Phase 1 follow-ups | One-click status changes, the kitchen's queue oldest first, the sold-out switch for order operators, and photo links that follow the tablet's address. | 2026-12-16 |
+| M8 | Unreliable connections | Protection against duplicate orders, a menu the tablet can keep, a check of the price the guest saw, and guest cancellation. | 2026-12-16 |
+| M9 | Staff alerts and tablet health | A sound for every new order, and online and offline tablets with their app versions. | 2026-12-16 |
+| M10 | Installation package | Install, update, roll back, back up and restore with one command, and a Backups page. | 2026-12-20 |
+| M11 | Hotel profile, settings and staff preferences | The `hotel` module, the Settings screen and each account's alert preferences. | 2026-12-21 |
+| M12 | Order reminders | Reminders for orders that stay too long in one status, and a Late badge. | 2026-12-29 |
+| M13 | Service charge, tax and delivery fee | Charges, with prices with or without tax, and exact totals in the cart. | 2026-12-29 |
+| M14 | Working hours | Serving hours for categories, and kitchen hours. | 2026-12-29 |
+| M15 | Reports, order history and audit log | A dashboard, order filters with CSV export, and a log of what staff changed. | 2026-12-31 |
+| M16 | Realistic demo data | A demo hotel with 60 days of orders and a matching audit log. | 2026-12-31 |
+
+#### For the room tablet (API `/api/v1`, §7)
+
+- **Safe retries:** with an `Idempotency-Key`, a checkout sent again after a lost connection returns the first order instead of placing a second one (§6.3).
+- **Cheap menu checks:** `GET /menu` answers `304 Not Modified` to its `ETag` while nothing has changed.
+- **Changed prices:** an order is refused when a price the guest saw is no longer current, so nobody pays a price they did not see (§7.5).
+- **Guest cancellation:** the guest cancels an order while it is still pending.
+- **Exact totals before ordering:** `POST /orders/preview` returns the cart's totals with every charge, so the rounding lives only on the server.
+- **The hotel's name and logo** from `GET /hotel`, also before pairing.
+- **Hours:** closed categories are hidden, and ordering is closed outside the kitchen hours, with a message for guests (§5.8).
+
+#### The tablet app's part
+
+The backend supports all of this. The app has to do its side:
+
+- Send one `Idempotency-Key` per checkout and reuse it on every retry.
+- Keep the last menu and its images, and let guests browse and fill the cart without a connection. When it returns, show changed prices and remove items that are no longer available.
+- Show "Connected to Nile Hotel" with the logo before it asks for the pairing code.
+- Call `GET /devices/me` every 5 minutes and send the app's version in `X-App-Version`.
+- Show the charges, and the cart's totals from the preview.
+
+#### For hotel staff (admin panel `/admin`, §9)
+
+- **Orders:** the next step in one click, the oldest orders first, a chime for each new order, reminders and a red Late badge for orders that wait too long, filters by room and date, and a CSV export (§9.2, §9.3).
+- **Dashboard:** the orders in each status now and, for administrators, sales, the busiest hours and the best sellers (§9.4).
+- **Settings:** one screen for the hotel profile, kitchen hours, charges, order reminders, backups, the audit log and each account's own alerts (§9.1).
+- **Tablets:** which are online, their last contact and their app version.
+- **Backups:** back up, download and delete from the panel, with warnings when a backup fails or the disk fills up.
+- **Audit log:** what staff changed, in plain words, kept for 6 months until administrators choose another time (§5.11).
+
+#### Foundations
+
+- A fourth module, `hotel`, and an installation package with tested releases (§2.5).
+- 641 Pest tests, on in-memory SQLite and on PostgreSQL 18.
+- A demo hotel with three order operators in shifts, charges, 60 days of orders and an audit log that tell the same story.
+
+#### Not verified yet
+
+- **A CM5 device (arm64).** The arm64 image is built, but it has not run on a real device.
+- **An update between two published releases, and its rollback.** The smoke test passed both with local images. `v0.0.1`, a pre-release of 2026-12-20, is the only published release, and the release workflow tests the update from it when the next one is tagged.
+- **Firefox and Safari.** The browser walkthroughs used headless Chrome.
+
+#### What moved to Phase 4
+
+HTTPS with a name for each hotel, browser notifications for staff, encrypted backups, payments, the multi-language menu, push notifications and more detailed staff roles (§12).
 
 ---
 
@@ -288,6 +367,7 @@ app-modules/
 - **Ordering status in the menu:** the menu API reports whether ordering is open without knowing about orders. The `menu` module defines the `ReportsOrderingStatus` contract with an always-open fallback, and the `ordering` module binds `DatabaseOrderingStatus`, which reads `food_ordering_settings` and `kitchen_hours`. The charges in the menu work the same way (M13), with `ReportsCharges`, `NoCharges` and `DatabaseCharges`.
 - **Declared dependencies:** each module lists the modules it depends on in its own `composer.json`.
 - **Filament:** each module ships a plugin (for example `OrderingPlugin`) that discovers its resources. The module's service provider registers that plugin with `Panel::configureUsing()`, so the admin panel provider never changes when a module is added. The call belongs in the provider's `register()` method: Filament builds the panels while its own service provider boots, which happens before the modules boot.
+- **Settings:** each section of the Settings screen is its own small form, a `SettingsSection` with its own Save, validation and permission check. Core and the modules add their sections to `SettingsSections` from their service providers, so the screen never changes when a module brings a setting (M11).
 - **Routes:** Modular loads module route files without a middleware group or prefix, so every module wraps its API routes in `Route::middleware('api')->prefix('api/v1')->name('api.v1.')`.
 - **Auto-discovery:** Modular discovers each module's migrations, factories, policies, event listeners and Artisan commands.
 - **Generators:** use `php artisan make:<type> --module=<name>`. For Filament resources, use `make:filament-resource … --resource-namespace='Modules\<Name>\Filament\Resources' --model-namespace='Modules\<Name>\Models'`. That generator still writes the files under `app/Filament/Resources/`, so move them into the module's `src/Filament/Resources/` afterwards. `make:class` ignores `--module`, so write plain classes such as actions by hand.
@@ -592,33 +672,38 @@ delivered | rejected | cancelled → terminal
 - Transitions are re-checked inside a database transaction with a row lock, so two staff members, or a guest cancelling while staff confirm, cannot apply conflicting changes at the same moment.
 - `ChangeOrderStatus` implements these rules but does not check who is calling it. The Orders screen authorizes staff through `OrderPolicy::changeStatus` before calling it, and only offers the statuses `OrderStatus::canTransitionTo()` allows from the current one.
 
-### 5.7 Future: variants and modifiers (Phase 3)
+### 5.7 Planned: sizes and options (Phase 3)
 
-These tables are **future scope**, not part of the MVP. All prices and adjustments are integer minor units.
+Not built yet: M17 to M19 deliver it (§17.2). All prices are integer minor units. An item can have either, both or neither:
 
-The future design should support both:
-
-- **Variants:** mutually exclusive product configurations such as Small, Medium or Large.
-- **Modifiers:** optional or required additions such as extra cheese, extra sauce or side choices.
+- **Sizes** (`variants` in the code and the API): versions of an item of which the guest chooses exactly one, such as Small, Medium or Large.
+- **Option groups:** choices added to an item, such as "Extras" or "Choose a side". One group can serve many items, so "Extra cheese" is priced and marked sold out in one place.
 
 ```text
-menu_item_variants        id, menu_item_id, name, sku (nullable), price, is_available, sort_order, timestamps
-modifier_groups           id, name, selection_type (single / multiple), is_active, timestamps
-modifier_options          id, modifier_group_id, name, price_adjustment, is_available, sort_order, timestamps
-menu_item_modifier_groups id, menu_item_id, modifier_group_id, min_selections, max_selections (nullable), sort_order
-order_item_modifiers      id, order_item_id, group_name_snapshot, option_name_snapshot,
-                          price_adjustment_snapshot, quantity, total_adjustment, timestamps
+menu_item_variants      id, menu_item_id (cascade on delete), name, price, is_available, sort_order, timestamps       (menu, M17)
+menu_items              price becomes nullable: null when the item has sizes                                          (menu, M17)
+order_items             + variant_id (nullable, null on delete), variant_name_snapshot (nullable)                     (ordering, M17)
+option_groups           id, name, timestamps                                                                          (menu, M18)
+options                 id, option_group_id (cascade on delete), name, price, is_available, sort_order, timestamps    (menu, M18)
+menu_item_option_group  menu_item_id, option_group_id, min_selections, max_selections (nullable), sort_order          (menu, M18)
+order_item_options      id, order_item_id (cascade on delete), option_id (nullable, null on delete),
+                        group_name_snapshot, option_name_snapshot, price_snapshot, timestamps                         (ordering, M19)
 ```
 
-- A variant price is the final base price for that variant. An item without variants uses `menu_items.price`. Validation must prevent ambiguous pricing configurations.
-- Selection limits belong on the item/group association, because the same group may be mandatory for one item and optional for another.
-- The backend must validate that each selected option belongs to a group assigned to the item, that the option is available, and that the selection limits are met.
-- `order_items` will gain a nullable `variant_id` and a `variant_name_snapshot`.
-- Hotels that do not use variants or modifiers simply configure none.
+Rules (agreed 2026-12-31):
+
+1. An item has one price or a list of sizes, never both. A size's price is its full price, not an addition.
+2. An option adds its price or is free. It never lowers the price, and it costs the same on every item and size. A hotel that needs another price makes another group.
+3. The limits belong to the item and the group together, because the same group can be required for one item and optional for another. A minimum of 0 makes the group optional, and no maximum means any number of its options. A maximum of 1 means "choose one", so there is no separate single or multiple setting.
+4. A guest picks an option at most once per line. A hotel that wants double cheese adds a "Double cheese" option.
+5. A size or an option can be sold out on its own. An item is sold out when all of its sizes are, or when a required group has fewer available options than its minimum.
+6. One unit costs the item's or the size's price plus its options. `unit_price_snapshot` holds that full price, so `line_total` stays `unit_price_snapshot × quantity`, and the charges (§6.2) do not change.
+7. The server checks that the size belongs to the item, that each option belongs to one of the item's groups, that all of them are available and that the limits are met.
+8. Orders keep the names and prices of the chosen size and options as they were when the order was placed.
 
 ### 5.8 Working hours (`menu` and `ordering` modules)
 
-Delivered in M14 (§17.2). Staff set the hours on the category form and in the Kitchen hours section of the Settings screen, with no separate schedules screen (§18.4 B, question 15).
+Delivered in M14. Staff set the hours on the category form and in the Kitchen hours section of the Settings screen, with no separate schedules screen (§18.4 B, question 15).
 
 ```text
 menu_category_hours     id, menu_category_id (cascade on delete), days, opens_at, closes_at, timestamps   (menu module)
@@ -664,7 +749,7 @@ Automatic room-charge posting requires a PMS or billing-system integration (Phas
 
 Moved from Phase 2 to Phase 4 (agreed 2026-12-15). This design stays as the starting point.
 
-- Each translatable column becomes a JSON object keyed by language, such as `{"en": "Fruit Salad", "ar": "سلطة فواكه"}`, stored as `jsonb` on PostgreSQL. The translatable texts are category and item names and descriptions, the pause message and the kitchen-closed message.
+- Each translatable column becomes a JSON object keyed by language, such as `{"en": "Fruit Salad", "ar": "سلطة فواكه"}`, stored as `jsonb` on PostgreSQL. The translatable texts are category and item names and descriptions, the names of sizes, option groups and options (Phase 3), the pause message and the kitchen-closed message.
 - The hotel's languages and its default language are settings of the `hotel` module.
 - The API answers in the language of the tablet's `Accept-Language` header, falls back to the default language for a missing translation, and names the language it used in `Content-Language`.
 - `order_items` gains `name_translations`: the item's name in every offered language when the order was placed. `name_snapshot` keeps the default-language name, so staff screens and reports do not change.
@@ -733,7 +818,7 @@ prices with tax:     tax_amount = round(taxable × tax_rate ÷ (1 + tax_rate))  
 
 `round` rounds half up to the minor unit, once per charge, with integers only. When prices include tax, `tax_amount` is the tax already contained in the total ("includes VAT EGP 30.00") and is not added again.
 
-Each order stores the rates and the tax mode it was priced with, so a later change of the settings leaves its total explained.
+Each order stores the rates and the tax mode it was priced with, so a later change of the settings leaves its total explained. It does not store whether the service charge and the delivery fee were taxed: its tax amount shows that.
 
 ### 6.3 Duplicate submissions
 
@@ -1005,17 +1090,27 @@ Message texts are illustrative. The status codes and error keys are the contract
 - Validate ownership and access for every order retrieval.
 - Keep API behavior compatible with the Android app versions that are still supported.
 
-### 7.9 Planned additions (Phase 2)
+### 7.9 Changes to the contract
 
-Every Phase 2 change is additive. Existing fields and endpoints keep their meaning, so tablets on an older app version keep working. The contract in §7.1–7.8 changes only when a milestone is delivered.
+Every change within `v1` is additive. Existing fields and endpoints keep their meaning, so tablets on an older app version keep working. §7.1–7.8 change only when a milestone is delivered.
 
-| Milestone | Change |
+| Milestone | What Phase 2 added |
 | --- | --- |
-| M11 | Delivered: `GET /hotel`, without a token, returns the hotel's name and logo URL (§7.3). |
-| M13 | Delivered: `/menu` gains `charges`. The new `POST /orders/preview` returns an order's totals without saving it. Order totals include the configured charges, and the order payload gains `prices_include_tax`, so the tablet shows the tax as added or as included. |
-| M14 | Delivered: closed categories, and items that are only in closed categories, are left out of `/menu`, as inactive ones are. Outside kitchen hours, `ordering.enabled` is `false` and `ordering.message` is the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with `items.N.menu_item_id`. |
+| M8 | The `Idempotency-Key` header and the optional `unit_price` on `POST /orders`, the `ETag` of `GET /menu`, and `POST /orders/{id}/cancel`. |
+| M9 | The `X-App-Version` header, and `GET /devices/me` as a heartbeat. |
+| M11 | `GET /hotel`, without a token. |
+| M13 | `charges` in `/menu`, `POST /orders/preview`, and `prices_include_tax` in the order payload. |
+| M14 | No new fields: `/menu` leaves out closed categories, and ordering is also closed outside the kitchen hours. |
 
-M10, M12 and M15 do not change the API. HTTPS for every installation moved from M10 to Phase 4 (§2.3).
+Planned for Phase 3 (§5.7). The exact payloads are written into §7.4–7.7 when each milestone is delivered:
+
+| Milestone | Planned change |
+| --- | --- |
+| M17 | Each item in `/menu` gains `variants`, its sizes with their prices and availability, empty for an item with one price. `price` is then the lowest price among the available sizes, for "from EGP 120.00". `POST /orders` and its preview take a `variant_id` on each line, and refuse a missing, unknown or sold-out size with `items.N.variant_id`. Order items gain `variant_name`. |
+| M19 | `/menu` gains `option_groups`, each listed once with its options, and each item refers to its groups by ID with its own minimum and maximum. Each line of `POST /orders` and its preview takes `option_ids`, refused with `items.N.option_ids`. Order items gain `options`, with each group, name and price. |
+
+- `unit_price`, sent by the tablet and returned in the order, is the full price of one unit, with its size and options. For an item without them nothing changes.
+- An app version that does not know sizes or options can still order every item that requires no choice. The server refuses the others rather than choosing for the guest. A hotel therefore updates its tablets before it adds sizes or required groups.
 
 ---
 
@@ -1108,7 +1203,7 @@ Every new order, and every order a guest cancels from the tablet, sends a databa
 - A guest's cancellation reads **Order #1042 cancelled by the guest**, with the same summary line and button, so the kitchen does not start on it (M8).
 - Notifications are written immediately rather than queued, so they arrive without a queue worker. Filament queues them by default.
 - A notification failure is logged, and the guest's order still succeeds (§11.1).
-- **Sound (M9):** a short two-tone chime plays for every new order, on whatever page administrators and order operators have open, even while the panel's tab is in the background. The `NewOrderAlert` Livewire component sits next to the bell and checks every 10 seconds. The last order it chimed for is kept in the staff member's session, so an order that arrives while they move to another page still chimes, and two open tabs chime only once. The chime is made with the Web Audio API, so there is no audio file.
+- **Sound (M9):** a short two-tone chime plays for every new order, on whatever page administrators and order operators have open, even while the panel's tab is in the background, where browsers slow timers down, so it can come up to a minute late. The `NewOrderAlert` Livewire component sits next to the bell and checks every 10 seconds. The last order it chimed for is kept in the staff member's session, so an order that arrives while they move to another page still chimes, and two open tabs chime only once. The chime is made with the Web Audio API, so there is no audio file.
 - **Preferences (M11):** on the **Settings** screen, under **My preferences**, each administrator and order operator chooses whether the account gets the chime (**Sound**), new-order notifications and the chime (**New orders**), guest-cancellation notifications (**Guest cancellations**), and reminders of late orders with their chime (**Order reminders**, M12). Every alert is on until the account switches it off, and the account stores only the alerts it switched off. Menu managers get no alerts and see no preferences.
 - **Order reminders (M12):** the same 10-second check finds orders that stay too long in one status: Pending after 5 minutes, Confirmed after 15, Preparing 5 minutes past the expected preparation time, and Ready and Out for delivery after 10 minutes, until administrators change the times. The first open panel to find a late order puts one notification in every recipient's bell, such as **Order #1042 has been preparing for 23 min (expected 15)**, then "Room 305 · Is it ready?", with the **View order** button. The chime sounds then, and every 5 minutes until the status changes. A pending order only chimes, because its new-order notification is already in the bell. A failed reminder is logged and tried again at the next check.
 - An account with the sound off, or with both new orders and order reminders off, hears no chime and gets no **Enable sound** button. `NewOrderAlert` still sits on its pages and follows the orders, so switching the sound back on does not chime for orders that arrived meanwhile, and its check reads the preferences each time, so a change silences a tab that is already open.
@@ -1124,6 +1219,7 @@ Delivered in M15. The `ordering` module adds the widgets, and each decides who s
 - **Sales** (administrators): orders, revenue and the average time from order to delivery, for today and for the last 7 days, today included. Refreshed every minute. Orders counts every order placed. Revenue is the full total of the delivered ones, charges and tax included, on the day they were **placed**, so it matches a CSV export of the Delivered tab for the same dates.
 - **Busiest hours** and **Best-selling items** (administrators): orders placed in each hour of the day, and the five items sold most in delivered orders with their sales before charges, both over the last 30 days.
 - Days start at midnight on the hotel's clock.
+- Orders in another currency are left out of the amounts, because two currencies cannot be added up. This matters only if `APP_CURRENCY` was changed.
 
 ---
 
@@ -1214,29 +1310,18 @@ The roadmap is incremental. Features are added when real hotel requirements supp
 
 Delivered 2026-12-14. §3.3 summarizes what it includes.
 
-### Phase 2: Operational improvements (agreed 2026-12-15)
+### Phase 2: Operational improvements (done)
 
-Ten milestones, M7 to M16, with a pilot at one hotel after M10. §17.2 describes them:
+Delivered 2026-12-31. §3.6 summarizes what it includes.
 
-- M7: Phase 1 follow-ups.
-- M8: Unreliable connections: duplicate-order protection, a cached menu and guest cancellation.
-- M9: Staff alerts and tablet health.
-- M10: Installation package.
-- Pilot at one hotel.
-- M11: Hotel profile, settings and staff preferences.
-- M12: Order reminders.
-- M13: Service charge, tax and delivery fee.
-- M14: Working hours.
-- M15: Reports, order history and audit log.
-- M16: Realistic demo data.
+### Phase 3: Configurable menu options (agreed 2026-12-31)
 
-### Phase 3: Configurable menu options
+Four milestones, M17 to M20. §17.2 describes them, and §5.7 holds the design:
 
-- Item variants (size, portion, configuration).
-- Modifier groups and options, with required/optional and single/multi-select rules.
-- Quantity limits and price adjustments.
-- Snapshots of the selected options and prices in order history.
-- Better menu presentation for configurable products.
+- M17: Item sizes.
+- M18: Option groups, the staff side.
+- M19: Ordering with options.
+- M20: Demo hotel with sizes and options.
 
 ### Phase 4: Hotel operations and integrations
 
@@ -1250,7 +1335,7 @@ Ten milestones, M7 to M16, with a pilot at one hotel after M10. §17.2 describes
 - Push notifications to staff devices and tablets, replacing polling. Moved from Phase 2.
 - More detailed staff roles, once a hotel's workflow needs them. Moved from Phase 2.
 - HTTPS for every installation, with a name for each hotel and a trusted certificate that renews automatically (§2.3). Moved from Phase 2 (M10) on 2026-12-17, until the company decides on a domain (§18.4 B, question 27). Installations, the pilot included, run over plain HTTP until then, and only on-premises (question 28).
-- Browser notifications for staff, a personal preference (§17.2, M11). Moved from Phase 2 (M11), because they need HTTPS.
+- Browser notifications for staff, a personal preference (§18.4 B, question 29). Moved from Phase 2 (M11), because they need HTTPS.
 - Encrypted backup files. Moved from Phase 2 (M10), which keeps unencrypted backups on the server.
 
 ### Phase 5: Advanced guest and business features
@@ -1354,7 +1439,7 @@ This central service is not the hotel's food-ordering backend and is not require
 
 ## 16. Testing Strategy
 
-**Tooling:** Pest 5 feature tests. Core tests live in `tests/`, and each module has its own `tests/` directory. They run against in-memory SQLite with `RefreshDatabase`, and Filament screens are tested with `Livewire::test()`. At the end of Phase 1 the suite has 248 tests.
+**Tooling:** Pest 5 feature tests. Core tests live in `tests/`, and each module has its own `tests/` directory. They run against in-memory SQLite with `RefreshDatabase`, and Filament screens are tested with `Livewire::test()`. The suite had 248 tests at the end of Phase 1 and has 641 at the end of Phase 2.
 
 **Continuous integration:** GitHub Actions (`.github/workflows/ci.yml`) checks every pull request and every push to `main` with three parallel jobs: Pint's style check (`vendor/bin/pint --test`), the suite on SQLite (`composer test`), and the suite on a PostgreSQL 18 service (`composer test:pgsql`). Each job installs the locked dependencies on PHP 8.5 in a fresh checkout and builds its `.env` from `.env.example`. Frontend assets are not built, because no test needs them.
 
@@ -1415,268 +1500,66 @@ The README covers local setup, the demo hotel and the test commands.
 ### 17.1 Workflow
 
 1. Implement one milestone at a time, each on its own branch (for example `feature/idempotency-keys`).
-2. Settle the milestone's open questions in §18.4 before it starts.
+2. Settle the milestone's open questions in §18 before it starts.
 3. A milestone is finished when its tests pass on SQLite and PostgreSQL, Pint has formatted the code, this plan describes what was built, and the list of changed files is ready.
 4. Review the code, then commit and merge to `main` before starting the next milestone.
 
-Milestone numbers continue from Phase 1 (M0–M6), so each milestone name stays unique in branches and commit messages.
+Milestone numbers continue across phases, so each milestone name stays unique in branches and commit messages. Phase 1 used M0–M6 and Phase 2 M7–M16, so Phase 3 starts at M17.
 
-### 17.2 Phase 2 milestones (agreed 2026-12-15)
+### 17.2 Phase 3 milestones (agreed 2026-12-31)
 
-The order puts daily operation first. M7 settles Phase 1's loose ends on the Orders screen, M8 copes with hotel Wi-Fi that drops, and M9 makes sure no order and no offline tablet goes unnoticed. M10 packages the system so a hotel can install, update and back it up, and a pilot at one hotel follows. HTTPS moved from M10 to Phase 4 until the company decides on a domain, and the pilot runs over plain HTTP until then (§2.3). What that hotel asks for may reorder M11–M15 (§19, principle 10). M11 gives later settings and each account's preferences their home, M12 reminds staff of orders that wait too long, M13 makes totals include the charges, M14 replaces the nightly pause, and reports come last because revenue figures need the charges. Every API change is additive (§7.9), so tablets on an older app version keep working.
+Phase 3 lets guests choose how an item is made. Sizes come first, because they are useful on their own. Option groups follow in two steps, first the screens for staff and then ordering, and the demo hotel comes last, once everything it shows exists. The design and its rules are in §5.7, and the API changes in §7.9.
 
 | # | Milestone | What it delivers | Needs |
 | --- | --- | --- | --- |
-| M7 | Phase 1 follow-ups | The decided Phase 1 choices, image links that follow the tablet's address, the sold-out switch for order operators, and a browser walkthrough. | — |
-| M8 | Unreliable connections | Idempotency keys, a cached menu with a cart that survives outages, a price check when ordering, and guest cancellation of a pending order. | — |
-| M9 | Staff alerts and tablet health | A sound for every new order. Online and offline tablets, with their app versions. | — |
-| M10 | Installation package | One Docker Compose setup with install and update commands, and backups on the server that administrators manage from a Backups page. | — |
-| — | Pilot | One hotel runs the system with real guests and staff. | M10 |
-| M11 | Hotel profile, settings and staff preferences | The hotel's name and logo on the tablet and in the panel. A Settings screen for later milestones, starting with the backup settings: the nightly backup time and the disk warning levels. Each account's alert preferences. | — |
-| M12 | Order reminders | Reminders for orders that stay too long in one status, and a Late badge on the Orders list. | M11 |
-| M13 | Service charge, tax and delivery fee | Configured charges, with prices with or without tax, rate snapshots on orders and exact totals in the cart. | M11 |
-| M14 | Working hours | Category hours, such as a breakfast menu, and kitchen hours. | M11 |
-| M15 | Reports, order history and audit log | A dashboard, history filters with CSV export, and a log of staff changes. | M13 |
-| M16 | Realistic demo data | A demo hotel with 60 days of orders and a matching audit log, and order status changes in the audit log. | M15 |
+| M17 | Item sizes | Items with one price or a list of sizes, from the item form to the order. | — |
+| M18 | Option groups, the staff side | A screen for groups of options, and groups attached to items with their limits. | — |
+| M19 | Ordering with options | Options in the menu, in the price and on the order, for the guest and the kitchen. | M17, M18 |
+| M20 | Demo hotel with sizes and options | A demo menu, orders and an audit log that use both. | M19 |
 
-#### M7: Phase 1 follow-ups
+**Releases:** M18 changes nothing for guests until M19, so the two go out in the same release. M17 and M19 each need a new version of the tablet app before a hotel uses what they add (§7.9).
 
-**Why first:** the Phase 1 choices change the Orders screen, which later milestones build on.
+#### M17: Item sizes
 
-- **Faster status changes** (§18.4 A, choices 3 and 4): each row on the Orders list gets one button for the usual next step: Confirm, Start preparing, Mark ready, Out for delivery or Mark delivered. The other allowed statuses stay in the menu beside it. Forward steps change in one click. Only **Mark delivered**, which ends the order, asks for confirmation, and Reject and Cancel still ask for the reason the guest sees.
-- **List order** (choice 5): the Active and Pending tabs list the oldest orders first, which is the order the kitchen works in. The history tabs keep the newest first.
-- **Plugin registration** (choice 9): `AdminPanelProvider` stops registering the module plugins, so every module, including the new Phase 2 ones, registers itself (§4.3).
-- **Image links:** photo URLs in the API follow the address the tablet used to reach the server instead of `APP_URL`, so a wrong `APP_URL` cannot break the menu's pictures.
-- **Sold-out switch for order operators** (§18.4 B): kitchen staff notice shortages first, so order operators see the Menu items list with the sold-out switch. They cannot create, edit or archive items.
-- **Browser walkthrough:** walk through the Orders, Rooms and Menu screens with the demo data in a real browser. Phase 1 covered them with Livewire tests only.
-- Afterwards, the kept Phase 1 choices move into §18.1, and §9 describes the new Orders screen.
+**Why:** a pizza in three sizes is three separate items today, each with its own photo and description to maintain.
 
-**Delivered 2026-12-16.** What M7 found on the way:
+- **Item form** (Menu managers, Administrators): **One price** (as today) or **Sizes**, a list with a name, a price and an **Available** switch for each, in the order guests see them. The Items list shows such an item as "from EGP 120.00".
+- **Sold out:** order operators can mark a single size sold out from the Items list, as they do for items.
+- **Ordering:** the guest's size sets the line's price, and the price check of M8 compares with that size. The order keeps the size's name.
+- **Staff:** the size is beside the item's name on the Orders list, the order page and in the CSV export, such as "2 × Margherita Pizza (Large)".
+- **Best sellers:** all sizes of an item count together (§9.4).
+- **Audit log:** sizes added, renamed, repriced, marked sold out and removed.
 
-- **The modules' own plugin registrations had never worked.** Filament builds the panels while its own service provider boots, before the modules boot, so a `Panel::configureUsing()` call in a module's `boot()` came too late, and only the registrations in `AdminPanelProvider` took effect. The call moved to each module's `register()`, as Filament's documentation for modular apps does (§4.3).
-- **Browser walkthrough** in headless Chrome, with the demo data in a separate database: the Orders list as an order operator (next-step buttons, the menu, one-click Confirm, the Mark delivered confirmation, the reason dialog, the order of the tabs), the order page as an administrator, the Items list as an order operator (the switch only, and 403 on the item form and on Categories) and as a menu manager, Rooms with Pair tablet through to "Tablet paired", and the menu's photo links requested on two different addresses. It found one difference from this plan: an outdated status button does nothing rather than showing "Status not changed". §9.2 now describes that.
-- **Photo links behind a proxy:** the links use the scheme and host Laravel sees, so a web server that ends HTTPS in front of the application has to be trusted for its forwarded headers (§7.4). This moved with HTTPS to Phase 4.
+#### M18: Option groups, the staff side
 
-#### M8: Unreliable connections
+**Why its own milestone:** the screens and their rules can be reviewed before anything changes for guests.
 
-**Why:** hotel Wi-Fi drops. Today a checkout retried after a timeout can create a second order, and a tablet without a connection shows no menu at all.
-
-- **Idempotency keys** (§6.3): the tablet sends one `Idempotency-Key` per checkout and reuses it on every retry. A retry returns the original order instead of placing a second one.
-- **Cached menu:** the tablet keeps the last menu it loaded, with its images, and shows it when the server cannot be reached. Guests can browse and fill the cart, but ordering waits for the connection, because only the server knows what is available now and at what price. `GET /menu` sends an `ETag`. A tablet that sends it back in `If-None-Match` gets an empty `304 Not Modified` while nothing has changed, so checking often costs almost nothing.
-- **Changed prices:** when the connection returns, the tablet reloads the menu and compares it with the cart. It shows each changed price, such as "Fruit Salad: EGP 60.00 → EGP 65.00", and removes items that are no longer available, telling the guest. A price can still change between that reload and pressing Order, so each line of `POST /orders` may carry the `unit_price` the guest saw. If the current price differs, the order is refused with the error key `items.N.unit_price`, and the tablet reloads the menu and shows the new price. The server still prices every order itself, and the field is optional, so older app versions keep working.
-- **Guest cancellation** (§18.4 B): `POST /orders/{id}/cancel` cancels the room's order while it is still pending. Once staff have confirmed it, the guest has to call. The status history records the change as "Room tablet", and staff get a notification in the bell, as for a new order: **Order #1042 cancelled by the guest**.
-
-**Delivered 2026-12-16** (backend; the cached menu and the cart comparison are the tablet app's part). Choices made on the way:
-
-- **Idempotency in its own action:** `PlaceOrderOnce` wraps `PlaceOrder` and saves the key in the order's transaction, so `PlaceOrder` keeps only the business rules (§6.3). The key must be a UUID.
-- **Guest cancellations carry no reason:** `status_reason` stays `null`, because the guest cancelled the order themselves.
-- **The history records the tablet:** a new `changed_by_device_id` column, because a row without a staff member would otherwise read "Deleted staff account" on the order page (§5.5).
-- **A repeated cancel gets `422`:** the contract stays as agreed, and the tablet reloads the order after any `422` to show its status (§7.5).
-- **`unit_price` now has a meaning:** a tablet that sent a wrong `unit_price` used to have it ignored, and now has its order refused. No released app version sends the field.
-
-#### M9: Staff alerts and tablet health
-
-**Why:** the first problems a hotel meets in daily use are an order nobody noticed, because no one was watching the screen, and a tablet that went offline without anyone knowing.
-
-- **Sound alert:** the admin panel plays a short sound when a new order arrives, on whatever page staff have open. Browsers allow sound only after a click on the page, so the panel shows an **Enable sound** button until staff click it, once per session.
-- **Tablet status** (Administrators): the Rooms screen shows each tablet as Online or Offline (no contact for 15 minutes), its last contact and its app version, with a filter for offline tablets. For this, the tablet calls `GET /devices/me` every 5 minutes and sends its app version in an `X-App-Version` header on every request. A new `devices.app_version` column keeps the latest value.
-- **App versions in use:** the same column shows which app versions are still installed, which the app-version policy needs (§18.3).
-- **Optional, low priority** (§18.4 B): a browser notification when the panel's tab is in the background, from the same trigger as the sound.
-
-**Delivered 2026-12-16**, without the optional browser notification, which moved to M11 as a personal preference (§18.4 B). Choices made on the way:
-
-- **The sound checks the orders itself:** a small Livewire component polls every 10 seconds with `.keep-alive`, which Livewire would otherwise slow down by 95% in a background tab. Browsers still slow down timers in a tab that has been hidden for a long time, so a background tab can chime up to a minute late.
-- **No audio file:** the chime is made with the Web Audio API. The browser's own state decides whether the **Enable sound** button shows, so it shows exactly while sound is blocked.
-- **Browser walkthrough** in headless Chrome with its real autoplay policy: the button shows on a page opened without a click, a real click enables the sound and plays the test chime, a new order chimes within 10 seconds, sound stays enabled on a page opened by clicking a link, and a reload blocks it again until the next click (§9.3). Firefox and Safari were not tested.
-- **Tablet contact:** `EnsureDeviceIsActive` records the contact and the app version in one write, at most once a minute unless the version changed. A tablet paired but never heard from since counts as offline.
-
-#### M10: Installation package
-
-**Why before the pilot:** every hotel, in the cloud or on-premises, should be installed, updated and backed up the same tested way (§2.3).
-
-**Changed 2026-12-17:** HTTPS, with Caddy, the hotel's name and its certificate, moved to Phase 4 until the company decides on a domain (§2.3, §18.4 B question 27), and the pilot does not wait for it (question 25). Backups stay on the server, with no cloud storage, and encrypted backups moved to Phase 4 (questions 24 and 26).
-
-- **One Docker Compose setup** with the application, PostgreSQL 18 and a scheduler that starts the nightly backup, run from the application's image. The application image builds on the official FrankenPHP image: PHP with its own web server, which serves the pages, the panel's assets and the photos. FrankenPHP is built on Caddy, so HTTPS can later be switched on in the same container. The images run on amd64 servers and mini PCs, and on arm64 devices such as the CM5 (§2.3).
-- **Plain HTTP until Phase 4:** the application answers on port 80 at the server's address, and each tablet's backend URL is that address, such as `http://192.168.1.10` (§2.2). The tablet app has to allow plain HTTP until then (§18.3).
-- **Releases:** a version tag such as `v1.0.0` builds the images in GitHub Actions and publishes them to GitHub's container registry. The repository is public, so servers need no registry password. Each hotel runs the version written in its `.env`, and never updates by itself.
-- **Release test:** before a release's images are published, GitHub Actions installs the package on an amd64 runner and runs the deployment checks in §16. The arm64 images are built but not tested there, so the first arm64 run is on a real CM5 device (agreed 2026-12-17).
-- **Install:** one command, `./food-menu install`, asks for the hotel's name, currency, time zone and the server's address, writes `.env` with generated secrets, starts the services, runs the migrations, creates the first administrator (`app:create-admin`) and takes the first backup.
-- **Backups:** each one holds the database and the uploaded images, and is taken:
-  - every night, at 03:00 hotel time until administrators set their own time in M11
-  - before every update
-  - when an administrator chooses **Back up now**
-
-  Backups stay on the server until an administrator deletes them, with no automatic limit, and are not encrypted until Phase 4. A backup holds all of the hotel's data, including guest orders and staff accounts.
-- **Backups page** (Administrators): lists the backups with their time, their size, what took them (nightly, update or manual) and whether they succeeded. Administrators download a backup to keep a copy away from the server, and select old backups to delete them for good. Restoring stays a server command, `./food-menu restore`, because the panel cannot safely replace its own database while it runs.
-- **Backup monitoring** (Administrators): a warning when the last nightly backup failed or did not run, and when the server's disk is 80% full and has less than 10 GB free, so that administrators delete old backups before the disk runs out (agreed 2026-12-17, the 10 GB 2026-12-20). It shows as a Filament toast notification, and a backup that would leave less than 2 GB free is skipped (§9.3, §18.4 B question 30).
-- **Updates:** `./food-menu update <version>` first takes a backup, then pulls the new version and restarts, and the migrations run on start. PostgreSQL rolls back only the migration that failed, and the earlier migrations of the same update stay applied, so `./food-menu rollback` restores that backup and starts the previous version.
-- **Installation checklist:** an internet connection and a static IP (§2.3), a CM5 device with built-in eMMC storage and its clock battery, a network that guests cannot join, pairing the tablets, and a restore test.
-- **No queue worker** (§18.1, Staff notifications). One joins the package with the first slow or external job (Phase 4).
-- The deployment checks in §16 run against this package, except the HTTPS checks, which move to Phase 4. They include the menu's `304 Not Modified` through the web server's compression.
-
-**Delivered 2026-12-20.** `deploy/package/README.md` is the installer's guide. Choices made on the way:
-
-- **Backups are files, in core:** each backup is a zip in the `backups` volume with a JSON manifest beside it, and nothing about backups is in the database, which a restore replaces. They live in `app/` because they cover every module's data. An ID starts with the UTC time, such as `20261220-010000-nightly`, so the list sorts without opening the manifests, and IDs from links and selections are checked against that pattern before they reach the filesystem.
-- **The restore is all or nothing for the database:** `pg_restore` first turns the dump into SQL, so a damaged dump fails before anything changes. `psql` then empties the schema and loads the SQL in one transaction, which also removes tables that a newer release added. The images are replaced only after that.
-- **The cache tables are copied empty.** The browser walkthrough found that a backup carried its own lock: after a rollback, **Back up now** answered "Another backup is running" for an hour. Leaving the cache out of the dump fixed it, and the smoke test now takes a backup right after a restore.
-- **A downloaded backup can come back:** `./food-menu import <file>` adds one to a new server, so a copy kept away from the server can replace a broken or stolen one. Each zip carries its own `backup.json`.
-- **The package travels inside every image.** Installing unpacks it from the release's image, and an update brings the new release's `compose.yaml`, guide and command, so the three always match the image.
-- **No Vite build:** no page that production serves uses `resources/css` or `resources/js`, and the admin panel ships its own assets. `/` now redirects to `/admin`, instead of Laravel's welcome page. Building the fonts also needed the internet.
-- **The scheduler** is the application image running `schedule:work`. Its health check is its own process, since the base image's check looks for a web server.
-- **Plain HTTP for now:** sessions are not limited to HTTPS (`SESSION_SECURE_COOKIE=false`), and `QUEUE_CONNECTION=sync`, so anything queued by mistake runs at once.
-- **Tested here:** the suite on SQLite and PostgreSQL, and the smoke test on amd64 against local images: install, pairing, the compressed menu's `304`, photo links, an order, backup and restore, an update with a new migration, and the rollback, which also removed the new table. A browser walkthrough in headless Chrome checked the toasts, once per session, the Backups page, Back up now and the download. The image is 775 MB.
-- **Not tested yet:** the release workflow itself, which first runs with the first version tag, the arm64 image on a real CM5 device, and Firefox and Safari.
-
-#### Pilot
-
-After M10, one hotel runs the system with real guests and staff. Its feedback may reorder M11–M15. It does not wait for HTTPS, and runs over plain HTTP on the hotel's network until Phase 4 (§18.4 B question 25).
-
-#### M11: Hotel profile, settings and staff preferences (new `hotel` module)
-
-**Why:** gives the tablet and the panel the hotel's identity, gives later milestones one place for settings that administrators change, and lets each staff account choose how the panel alerts it.
-
-**Changed 2026-12-21:** one Settings screen with a section for each area replaces the Settings group and its pages, My preferences moved there from the profile page, which keeps only personal details, and the Alert defaults page was dropped: every alert is on until an account switches it off (§18.4 B question 19).
-
-- **Hotel profile** (Settings screen, administrators): the hotel's name and logo, and nothing more until a screen needs it (§18.4 B). The admin panel shows them instead of the application name.
-- **Tablet:** after the installer types the backend URL, the tablet shows "Connected to <hotel name>" with the logo before it asks for the pairing code, so a wrong URL is noticed at once. This needs `GET /api/v1/hotel`, which answers without a token and returns only the name and the logo. The tablet also shows the logo in the menu header.
-- **Settings screen:** one screen, in its own Settings group at the bottom of the sidebar, with a section for each area and a Save button in each. Each module keeps its settings in its own single-row table, as `ordering` already does for the pause switch, and adds its own section: My preferences, Hotel profile and Backup settings (M11), Order reminders (M12), Charges (M13) and Kitchen hours (M14). Since M13 the sections are tabs. No settings package is needed.
-- **My preferences** (Settings screen, administrators and order operators, the staff who get alerts):
-  - **Sound** for alerts, on or off. A manager's laptop in a meeting does not have to chime.
-  - **Browser notifications** moved to Phase 4, with HTTPS: browsers allow them only on secure pages (§18.4 B question 29).
-  - **Which alerts** the account gets: new orders, guest cancellations and order reminders (M12).
-- **Every alert is on** until the account switches it off. An account stores only what it switched off, in a `preferences` column on `users`. Hotel-wide settings, such as the reminder times (M12), are not preferences, and only administrators change them.
-- **Backup settings** (Settings screen, administrators): the time of the nightly backup, 03:00 hotel time until it is changed, for example to 02:00 (agreed 2026-12-17). The two disk levels that warn administrators when both are reached: 80% full and less than 10 GB free, until they are changed (agreed 2026-12-20). Until then the time is `BACKUP_NIGHTLY_TIME` in `.env` and the levels are in `config/backups.php` (M10). The 2 GB that a backup must leave free is not a setting, because it protects the database rather than tuning a warning (agreed 2026-12-20).
-- **Per account** (§18.4 B): preferences belong to the account, also where staff share one. Shared accounts are discouraged, but each hotel decides.
-- **Stays in `.env`:** `APP_CURRENCY`, because stored prices are minor units of that currency, and `APP_DISPLAY_TIMEZONE`, which is set once with the server.
-
-**Delivered 2026-12-21.** Choices made on the way, agreed in chat on 2026-12-20 and 2026-12-21 where marked:
-
-- **Logo only in the panel** (agreed): Filament shows the logo instead of the name, on the login page too, and the name stays in the browser tab and as the logo's alt text. The logo is 2.5rem high and at most 14rem wide, so a wide logo fits the top bar. SVG is refused, because the panel and the tablets show the logo from the server itself and an SVG file can carry scripts.
-- **One Settings screen** (agreed): the sections are My preferences first, which both roles see and which says "only for your account", then Hotel profile and Backup settings, which say "for the whole hotel". It has a Settings group of its own, the last group, so it sits at the bottom of the sidebar (agreed 2026-12-24). Filament lists items without a group at the top.
-- **Each section is its own small form:** `App\Filament\Settings\SettingsSection` is a Livewire component with its own Save, its own validation and its own permission check, on every request. Core and each module add their sections to `SettingsSections` from their service providers, so the screen never changes when a module brings a setting, and the `hotel` module adds Hotel profile without core knowing it.
-- **Unsaved changes ask first** (agreed): each section has Filament's warning of its edit pages, so leaving the screen with an unsaved change in any section asks before the browser leaves. It is on for this screen only, not for the panel's other forms.
-- **No reload after the hotel profile** (agreed): a reload would lose unsaved changes in the other sections, so the notification says that the top bar shows the new name and logo on the next page.
-- **No alert defaults** (agreed): every alert is on until the account switches it off, and `users.preferences` keeps only what was switched off. Administrators do not see which accounts switched alerts off (agreed). If a shared kitchen account turns off new orders, new orders still show on the Orders list.
-- **Preferences in core:** `AlertPreference`, `users.preferences` and My preferences are in `app/`, beside `canProcessOrders()`, which already decides who handles orders. `ordering` asks `$user->prefers(...)` for its notifications and the chime, and the `hotel` module holds only the profile.
-- **The nightly time is read when the minute comes:** the scheduler checks every minute whether it is the time set, instead of a fixed `dailyAt()`, because `routes/console.php` is read by every Artisan command, the migrations included. A new time applies without a restart. The time is stored as typed, on the hotel's clock: Filament's time picker would otherwise convert it to UTC.
-- **A new time is not a missed backup:** `nightly_time_changed_at` keeps the change, and a backup that was due at the new time before the change is not reported. Without it, moving the time from 03:00 to 13:00 at 14:30 would warn "did not run" until the next day.
-- **Limits:** the disk level is 50–99% full, and the free space 3–100,000 GB, above the fixed 2 GB that a backup must leave, or the warning would come only after backups had stopped. The browser refuses a value out of range before it is sent, and the server checks again.
-- **`BACKUP_NIGHTLY_TIME` is gone** from the installer, its `.env` and `config/backups.php`, because no release had been installed yet. `config/backups.php` keeps only the 2 GB minimum.
-- **The hotel's name starts from the installer's answer** (`APP_NAME`). Backup file names keep using `APP_NAME`, because backups are core and do not read a module.
-- **`GET /hotel` always answers `200`:** the first request creates the profile row, and Laravel answers a resource for a model created in the same request with `201 Created`. The tests found it. It also has an `ETag`, like the menu.
-- **The chime keeps following the orders when it is silent** (§9.3), instead of being left off the page, so switching the sound back on never chimes for old orders.
-- **Browser walkthrough** in headless Chrome, with the demo data in a separate database: Settings as the last sidebar item for administrators and order operators and absent for menu managers, the three sections in order for an administrator and only My preferences for an order operator, a logo saved in Hotel profile without a reload while an unsaved change in Backup settings stayed in place, the browser's "leave site?" question when leaving with that change and none once it was saved, the new logo in the top bar of the next page and in `GET /hotel`, the backup time saved as typed with the time of the change, the browser's own refusal of 2 GB, an order operator saving only `{"sound": false}` and then getting no Enable sound button, and no preferences left on the profile page. It found no problem in the application. A native time field shows the browser's 12- or 24-hour format.
-- **Smoke test** on amd64 against a local image, with the changed installer (2026-12-24): install, the admin panel and its login page, pairing, the compressed menu and its `304`, photo links, an order, a backup, its restore, and a backup right after the restore. All passed.
-- **Not tested:** the update and rollback from a previous release, because none is published yet, and Firefox and Safari.
-
-#### M12: Order reminders
-
-**Why:** in a busy kitchen, staff forget to update a status, and an order can wait without anyone noticing. Staff are reminded when an order stays in one status longer than it should, and asked whether it has moved on. Needs M11 for the reminder settings and the preferences.
-
-| Status | Reminder |
-| --- | --- |
-| Pending | The new-order chime again every 5 minutes, until someone confirms or rejects the order. |
-| Confirmed | After 15 minutes: "Order #1042 was confirmed 15 min ago. Has the kitchen started on it?" |
-| Preparing | 5 minutes past the expected preparation time: "Order #1042 has been preparing for 23 min (expected 15). Is it ready?" |
-| Ready | After 10 minutes: "Order #1042 has been ready for 10 min. Has it gone out?" |
-| Out for delivery | After 10 minutes: "Order #1042 has been out for delivery for 10 min. Was it delivered?" |
-
-- **Expected preparation time:** the longest preparation time among the order's items, because the kitchen cooks them in parallel. An item without one counts as the hotel's default, 15 minutes. It is saved on the order when the order is placed, so a later menu change does not move the target. Time in a status counts from that status change in the history (§5.5).
-- **How a reminder arrives:** one notification in the bell, with the chime, for the administrators and order operators whose preferences include reminders (M11). It links to the order, where the next status is one click (§9.2). Until the status changes, the chime repeats every 5 minutes. The bell entry is not repeated, so the bell does not fill up.
-- **On the Orders list:** a late order shows a red **Late** badge, so it stands out at a glance.
-- **Order reminders section** (Settings screen, administrators): the time after the expected preparation time (5 minutes), the times for Confirmed (15), Ready (10) and Out for delivery (10), the default preparation time (15) and the repeat (5).
-- **No extra process:** the panel's 10-second check (§9.3) also finds late orders, so nothing new has to run at the hotel. Reminders fire only while someone has the panel open, which is the only time anyone would see them. The first check that finds a late order notifies everyone, once.
+- **Option groups screen** (Menu managers, Administrators), in the Menu group: each group's name and its options, with a price or free, an **Available** switch and their order. It shows how many items use the group, because a change applies to all of them.
+- **Item form:** attach groups to the item in display order, each with its minimum and maximum. The form refuses a minimum above the maximum or above the number of options in the group.
+- **Sold out:** order operators see the options with the **Available** switch and nothing else, as on the Items list.
+- **Audit log:** changes to groups and options, and groups attached to an item or removed from it.
 - The API does not change.
 
-**Delivered 2026-12-29**, before the pilot. Choices made on the way:
+#### M19: Ordering with options
 
-- **Confirmed orders are reminded too** (agreed 2026-12-29), because an order that is confirmed but never started would otherwise stay silent. The 15 minutes leave room for a busy kitchen and for hotels that skip Preparing, which can set a longer time.
-- **A pending order counts as late after the repeat time** (5 minutes), so it gets the Late badge when its chime repeats. It has no setting of its own.
-- **Pending chimes follow the Order reminders preference,** not New orders, so an account can hear each new order once without the repeats.
-- **The times are in `food_ordering_settings`,** beside the pause switch, because `ordering` already had its single-row table.
-- **Lateness is decided in one place,** `LateOrders`, for the badge, the bell and the chime, from the last row of the order's history.
-- **One reminder per status:** `orders.last_reminded_status` is updated in the same transaction as the notifications, so two panels cannot both send it. The update leaves `updated_at` alone, because the tablet shows it.
-- **One chime per session:** the staff member's session keeps the time of its last check, so a reminder sounds once across pages and tabs, and repeats missed while a computer slept sound once.
-- **Browser walkthrough** in headless Chrome, with the demo data in a separate database: the Late badges on a pending and a ready order, one chime, the reminder in the bell, only My preferences for an order operator, and a new time saved by an administrator. It found no problem. Firefox and Safari are not tested.
+**Why:** this is where guests can choose extras and sides, and where the price has to be right.
 
-#### M13: Service charge, tax and delivery fee
+- **Menu:** `/menu` lists each group once, and each item says which groups it offers and with which limits. An item whose required group has too few options left is shown as sold out.
+- **Checks and pricing:** `QuoteOrder` checks the choices and prices them, so the preview and the order cannot disagree. Two lines with the same item and different options stay separate lines.
+- **Order:** the names and prices of the chosen options are saved with the line.
+- **Kitchen:** the options are listed under each item on the order page, and after its name on the Orders list and in the CSV export. They must be as easy to read as the item, because a missed "No nuts" is a wrong meal.
 
-**Why:** totals are too low until charges can be configured. The order columns already exist and stay at 0. Hotels price food in one of two ways, and the product supports both (§18.4 B):
+#### M20: Demo hotel with sizes and options
 
-- **Prices include tax:** required by consumer law in the EU, the UK, Australia, Japan and many other countries. The menu price is what the guest pays.
-- **Prices plus tax:** usual in the US and Canada, and in many hotels in Egypt and Southeast Asia, for example "subject to 12% service charge and 14% VAT", with VAT often charged on the service charge too.
+**Why:** development and product demonstrations need a menu that uses the new features, as M16 did for reports.
 
-What M13 delivers:
+- **Menu:** pizzas in sizes, extras for the burger, and a choice of side for some mains, with a size and an option sold out.
+- **Orders and audit log:** the 60 days of orders use the sizes and options, and the audit log has the matching changes. The two keep telling the same story (M16).
+- **Browser walkthrough** of the whole path: staff set up an item with a size and options, it is ordered through the API, and the kitchen reads it.
 
-- **Charges section** (Settings screen, administrators): the service charge percentage, the tax percentage and a flat delivery fee, all 0 until set, plus three switches: prices include tax (on by default), tax charged on the service charge, and tax charged on the delivery fee (both off by default). An Egyptian hotel might set 12% service and 14% VAT, prices without tax, and tax on the service charge. A European hotel might set prices with tax and no service charge.
-- **Pricing:** one class computes every charge with the formulas in §6.2 and rounds each one once, half up, to the minor unit. Tests pin the rounding in both modes.
-- **History stays explainable:** each order stores the rates and the mode it used (`service_charge_rate` and `tax_rate` in basis points, and `prices_include_tax`), so an old order still explains its total after the settings change.
-- **Tablet:** the menu reports the charges, so the tablet can show "Prices are subject to 12% service charge and 14% VAT" or "Prices include 20% VAT". The cart shows the exact total before submitting, from a new `POST /api/v1/orders/preview`. It takes the same body as `POST /orders` and returns the totals without saving anything, so the rounding lives only on the server.
-- **Staff:** the order page and the new-order notification already show any charge that is not zero. When prices include tax, the tax line reads "includes VAT".
+### 17.3 Pilot
 
-**Delivered 2026-12-29**, before the pilot. Choices made on the way:
-
-- **Quote and place share one path:** `QuoteOrder` checks and prices, `PlaceOrder` saves that quote, and the preview returns its totals, so the cart and the order cannot disagree. The preview therefore also refuses a cart while ordering is paused.
-- **The charges are in `food_ordering_settings`,** beside the pause switch and the reminder times.
-- **An order does not store the two "taxed" switches,** only the rates and the mode, as agreed. Its tax amount shows what was taxed.
-- **The tax sits below the total when prices include it,** on the order page and in the contract, because above the total it reads as added.
-- **Settings tabs:** each section has a tab, as planned for when the screen grew long. All tabs stay on the page, so unsaved changes survive a look at another tab, and the address keeps the open one.
-- **The demo hotel has no charges,** so the demo orders keep their totals. Set some under Settings to try them. (Since M16 it charges 12% service and 14% tax.)
-- **Browser walkthrough** in headless Chrome, with the demo data in a separate database: the tabs, a change in Charges that stayed unsaved while Order reminders was saved, and orders placed through the API whose totals matched their preview and the order page, with prices without and with tax. It found no problem. Firefox and Safari are not tested.
-
-#### M14: Working hours
-
-**Why:** replaces the nightly manual pause and supports a breakfast menu, the two time rules most hotels have. The design and its rules are in §5.8.
-
-- **Category hours** (Menu managers, Administrators): the category form gets a **Serving hours** section, with **All day** (the default) or **Set hours**. Set hours shows a list of time slots, each with its days (**Every day**, or the days ticked, because weekends differ by country) and its opening and closing times. Breakfast 06:30–10:30 from Sunday to Thursday and 07:00–11:30 on Friday and Saturday is two slots, and late night 22:00–02:00 is one slot that crosses midnight. The categories list shows each category's hours and whether it is open now.
-- **Kitchen hours section** (Settings screen, administrators): the same editor for ordering as a whole, plus the message guests see while the kitchen is closed. Outside these hours ordering is closed, exactly as if staff had paused it. The Pause switch still works on top, for unplanned closures.
-- **Tablet:** a closed category is hidden, like an inactive one, so a guest at noon does not see the breakfast menu. An item stays visible while any of its categories is open. Outside kitchen hours, `ordering.enabled` is `false` with the kitchen-closed message. `POST /orders` refuses an item whose categories are all closed, with the usual error key `items.N.menu_item_id`.
-- **Not in M14:** hours on single items (§18.4 B), and date exceptions such as holidays (Phase 5).
-
-**Delivered 2026-12-29**, before the pilot. Choices made on the way:
-
-- **One rule for what is open:** `WeeklyHours` alone decides, for categories and for the kitchen. The database query for the menu and for orders asks it which categories are closed and leaves those out, rather than repeating the midnight rule in SQL.
-- **The pause message wins** when ordering is paused outside the kitchen hours, because staff wrote it for that moment.
-- **The Orders screen says when the kitchen is closed,** where it says that ordering is paused, so staff are not left wondering why no orders arrive.
-- **The preview also refuses a closed kitchen and closed categories,** because it shares its checks with placing an order (M13).
-- **A retry keeps its order:** a checkout sent again with its `Idempotency-Key` after closing time still gets the order the first attempt placed (§6.3).
-- **Going back to All day removes the time slots,** but keeps the kitchen-closed message for the next time hours are set.
-- **The only time slot has no delete button,** because **All day** is the way to have no hours. Every slot has a numbered header, "Time slot 1", also without the button: Filament styles a slot's header only when it first draws it, so one that comes and goes breaks the layout.
-- **The demo hotel has no hours,** so the demo works at any time of day. Set some to try them.
-- **Browser walkthrough** in headless Chrome, with the demo data in a separate database: serving hours with two slots, one that crosses midnight, a refused slot that closes as it opens, the categories list, the kitchen hours and the Orders screen, then the menu and refused orders through the API. It led to one change: the days now read left to right. Firefox and Safari are not tested.
-
-#### M15: Reports, order history and audit log
-
-**Why last:** revenue figures mean something only once the charges are part of the totals (M13).
-
-- **Dashboard** (§9.4): for administrators and order operators, the orders in each status now and those delivered today. For administrators, orders, revenue and the average time to delivery today and in the last 7 days, the busiest hours and the best-selling items. Totals per payment method wait for payments (Phase 4).
-- **Order history** (§9.2): room and date filters on the Orders screen, and a CSV export of the filtered orders for accounting.
-- **Audit log** (§5.11): a read-only screen for administrators of who changed what and when, in plain words, with filters by staff member, area and date.
-- **Built in-house** (§18.4 B): one table and a small recorder in core. Packages such as `spatie/laravel-activitylog` record changes but bring no screen, so the screen would be ours either way.
-
-**Delivered 2026-12-31**, before the pilot. The questions settled when it started are in §18.4 B (16 and 31–35). Choices made on the way:
-
-- **The card with Sign out is gone from the dashboard.** Signing out stays in the user menu at the top right. Without it a menu manager's dashboard would be empty, so they go straight to Menu categories.
-- **Moving an item in or out of a category is recorded too,** because it can hide the item from guests. The pivot table has a model for this, `MenuListing`.
-- **Orders in another currency are left out of the revenue,** because amounts in two currencies cannot be added up. This matters only if `APP_CURRENCY` was changed.
-- **Two new indexes** on the order tables keep the dashboard and the date filter fast as orders add up over the years.
-- **Browser walkthrough** in headless Chrome, with 400 more orders in a separate database, as each of the three roles: the dashboard on a desktop and a phone, light and dark, the filters, the CSV download, the audit log and its setting. It led to three changes: solid bars in the chart, which were too pale to see, no description above the Sales cards, which pushed them off a phone's screen, and the audit log's breadcrumb. Firefox and Safari are not tested.
-
-#### M16: Realistic demo data
-
-**Why:** the demo's 14 orders over three days left the dashboard almost bare and the audit log empty, for development and for showing the product.
-
-- **Orders:** about 650 over 60 days, at breakfast, lunch and dinner hours, busier on Fridays and Saturdays. Some are rejected or cancelled. The 14 recent orders in every status stay.
-- **Audit log:** some 65 changes to the menu, rooms, staff and settings, beside the status changes of the orders. The orders follow them: nothing is ordered while it is sold out or while ordering is paused, and a new price applies from its change on.
-- **Order status changes in the audit log** (§5.11), with tabs on the screen that separate them from the other changes.
-
-**Delivered 2026-12-31**, before the pilot. Its questions are in §18.4 B (36–38). Choices made on the way:
-
-- **Written by the application's own code.** Each event plays with the clock set to its time, through the same actions and observers as in the panel, so the wording and the histories cannot drift from the real ones. `DemoTimeline` plays the events of all orders in the order they happened, because order numbers and the audit log follow it.
-- **The same hotel every time.** The random numbers have a fixed seed, and the times are relative to the moment of seeding.
-- **It ends where the other demo seeders left it:** the same prices, sold-out items, rooms and roles. Only the charges are new.
-- **No backups, tablets or hours.** The demo has no backups or tablets for entries about them to match, and kitchen hours would keep a development tablet from ordering at night.
-- **Earlier status changes are not added to the audit log** of an existing installation. They stay in each order's own history.
+One hotel runs the system with real guests and staff. It was planned for after M10, and M11–M16 were finished before it. Phase 3 does not wait for it (§18.5, question 39). Its feedback may reorder or change the milestones that are not finished yet (§19, principle 10). It does not wait for HTTPS, and runs over plain HTTP on the hotel's network until Phase 4 (§18.4 B question 25). The tablet app has to allow plain HTTP first (§18.3).
 
 ---
 
@@ -1732,7 +1615,7 @@ What M13 delivers:
 | Tablet order tracking | A timeline of the order's status changes with their times, from `status_history` in the order payload (§7.6). Only the status and the time are exposed (agreed 2026-12-09). |
 | Menu API | A single `GET /menu`, where every item appears once and categories carry ordered `item_ids`. |
 | Kitchens/outlets | One kitchen in the MVP. |
-| Variants/modifiers | Phase 3. |
+| Sizes and options | Phase 3, M17–M20 (§5.7, §18.5). Agreed 2026-12-31. |
 | Payment gateway | Not planned. |
 | Payment methods and preference | Phase 4, moved from Phase 2 on 2026-12-15. Cash, POS card and room charge are all possible (§5.9). |
 | Idempotency keys | Delivered in M8: an optional `Idempotency-Key` header, one UUID per checkout, unique per tablet (§6.3). |
@@ -1769,7 +1652,7 @@ What M13 delivers:
 
 ### 18.3 To discuss later: the tablet app
 
-Questions about the Android app that nobody has decided yet. None of them blocks Phase 2.
+Questions about the Android app that nobody has decided yet. None of them blocks the backend.
 
 - **App updates:** how a new app version reaches every tablet in a hotel, for example through a device-management service, a private Google Play listing, or the hotel's own server.
 - **Supported versions:** which app versions the API keeps supporting, and for how long. M9 shows the versions still installed.
@@ -1789,7 +1672,7 @@ These choices were made while building the Orders screen and were agreed on 2026
 
 | # | For | Question | Decision |
 | --- | --- | --- | --- |
-| 1 | Scope | Which milestones make up Phase 2? | M7–M15 as in §17.2. M11 was split on 2026-12-17: staff preferences stay in M11, order reminders became M12, and charges, working hours and reports moved to M13–M15. Unreliable connections (M8) and the installation package (M10) are new. Payments and the multi-language menu move to Phase 4. |
+| 1 | Scope | Which milestones make up Phase 2? | M7–M15, and M16 added on 2026-12-31 (§3.6). M11 was split on 2026-12-17: staff preferences stay in M11, order reminders became M12, and charges, working hours and reports moved to M13–M15. Unreliable connections (M8) and the installation package (M10) are new. Payments and the multi-language menu move to Phase 4. |
 | 2 | Scope | Do push notifications and more detailed staff roles move to Phase 4? | Yes. Polling plus the sound alert is enough at a hotel's scale. |
 | 3 | Scope | When does a pilot start? | At one hotel, after M10. Its feedback may reorder M11–M15. It does not wait for HTTPS (question 25). |
 | 4 | Hosting | Is HTTPS required on-premises too? | Yes, everywhere, with no HTTP mode. Internet is an installation requirement (§2.3). HTTPS itself moved to Phase 4 on 2026-12-17 (questions 25 and 27). |
@@ -1827,6 +1710,22 @@ These choices were made while building the Orders screen and were agreed on 2026
 | 36 | M16 | Do order status changes go into the audit log too? | Yes, beside the order's own history, so administrators can follow what one staff member did across orders. Tabs keep the other changes easy to find (agreed 2026-12-31). |
 | 37 | M16 | How much history does the demo hotel have? | 60 days, which fills the 30-day charts and leaves older orders for the date filters (agreed 2026-12-31). |
 | 38 | M16 | What else changes in the demo hotel? | Two more order operators, with English names, so three work in shifts, and 12% service charge and 14% tax. It keeps no kitchen hours (agreed 2026-12-31). |
+
+### 18.5 Phase 3 decisions
+
+Agreed 2026-12-31. The question numbers continue from §18.4 B.
+
+| # | For | Question | Decision |
+| --- | --- | --- | --- |
+| 39 | Scope | Does Phase 3 wait for the pilot? | No. M17 starts now, as M11–M16 did. A real hotel's menu may still change what is needed. |
+| 40 | Scope | Which milestones make up Phase 3? | M17–M20 as in §17.2. M18 and M19 are released together. |
+| 41 | M18 | Can an option's price depend on the item or the size? | No. One price per option, and a second group where a hotel needs another price. |
+| 42 | M19 | Can a guest pick the same option twice? | No. Staff can add an option such as "Double cheese". |
+| 43 | M18 | Can an option lower the price? | No. An option is free or costs extra. |
+| 44 | M17, M18 | Can order operators mark sizes and options sold out? | Yes, with the switch only, as for items (question 5). |
+| 45 | M17 | Do the best sellers count the sizes of an item together? | Yes, one line per item. The CSV export names the size and the options. |
+| 46 | M18 | Does a group have a single or multiple setting? | No. A maximum of 1 already means "choose one", so two settings cannot contradict each other. |
+| 47 | M17, M19 | What does `unit_price` mean for an item with a size or options? | The full price of one unit, with both, so the price check of M8 keeps working. |
 
 ---
 
