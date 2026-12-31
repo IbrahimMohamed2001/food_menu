@@ -3,6 +3,7 @@
 namespace Modules\Menu\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,8 +11,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Menu\Database\Factories\MenuItemFactory;
+use Modules\Menu\Observers\MenuItemObserver;
 
 #[Fillable(['name', 'description', 'image', 'price', 'is_available', 'preparation_minutes'])]
+#[ObservedBy(MenuItemObserver::class)]
 class MenuItem extends Model
 {
     /** @use HasFactory<MenuItemFactory> */
@@ -37,6 +40,7 @@ class MenuItem extends Model
     public function categories(): BelongsToMany
     {
         return $this->belongsToMany(MenuCategory::class, 'menu_category_menu_item')
+            ->using(MenuListing::class)
             ->withPivot('sort_order');
     }
 

@@ -4,9 +4,11 @@ namespace Modules\Hotel\Models;
 
 use App\Support\PublicFileUrl;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Modules\Hotel\Observers\HotelProfileObserver;
 
 /**
  * The installation's single row with the hotel's name and logo (M11). The tablets and the admin
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\Storage;
  * @property ?string $logo The logo's path on the public disk.
  */
 #[Fillable(['name', 'logo'])]
+#[ObservedBy(HotelProfileObserver::class)]
 class HotelProfile extends Model
 {
     /**

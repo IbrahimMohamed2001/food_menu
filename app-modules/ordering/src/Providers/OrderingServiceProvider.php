@@ -48,6 +48,9 @@ class OrderingServiceProvider extends ServiceProvider
         Gate::policy(Order::class, OrderPolicy::class);
         Gate::define('pause-ordering', fn (User $user): bool => $user->canProcessOrders());
 
+        // Revenue on the dashboard, and the CSV export of orders (M15).
+        Gate::define('view-reports', fn (User $user): bool => $user->isAdmin());
+
         // Registered by name, because Livewire only finds unregistered class components in app/Livewire.
         Livewire::addComponent(name: 'ordering.new-order-alert', class: NewOrderAlert::class);
 

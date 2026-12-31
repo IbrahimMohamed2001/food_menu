@@ -54,7 +54,7 @@ it('formats and normalizes codes', function () {
 it('pairs a device with a valid pairing code and revokes the previous active device', function () {
     $room = Room::factory()->create();
     $generate = new GeneratePairingCode;
-    $pair = new PairDevice;
+    $pair = app(PairDevice::class);
 
     $codeRecord = $generate->execute($room, $this->admin->id);
     $plainCode = $generate->plainCode();
@@ -87,7 +87,7 @@ it('pairs a device with a valid pairing code and revokes the previous active dev
 });
 
 it('throws when the pairing code is not found', function () {
-    (new PairDevice)->execute('INVALIDCODE', 'Tablet', 'uuid');
+    app(PairDevice::class)->execute('INVALIDCODE', 'Tablet', 'uuid');
 })->throws(PairingCodeNotFoundException::class);
 
 it('throws when the pairing code is expired', function () {
@@ -97,7 +97,7 @@ it('throws when the pairing code is expired', function () {
         'code_hash' => hash('sha256', 'ABCD2345'),
     ]);
 
-    (new PairDevice)->execute('abcd-2345', 'Tablet', 'uuid');
+    app(PairDevice::class)->execute('abcd-2345', 'Tablet', 'uuid');
 })->throws(PairingCodeExpiredException::class);
 
 it('throws when the pairing code has already been used', function () {
@@ -106,7 +106,7 @@ it('throws when the pairing code has already been used', function () {
     $generate->execute($room, $this->admin->id);
     $plainCode = $generate->plainCode();
 
-    $pair = new PairDevice;
+    $pair = app(PairDevice::class);
     $pair->execute($plainCode, 'Tablet 1', 'uuid-1');
     $pair->execute($plainCode, 'Tablet 2', 'uuid-2');
 })->throws(PairingCodeUsedException::class);

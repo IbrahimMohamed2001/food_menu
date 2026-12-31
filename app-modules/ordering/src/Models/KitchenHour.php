@@ -2,6 +2,8 @@
 
 namespace Modules\Ordering\Models;
 
+use App\Enums\AuditArea;
+use App\Support\AuditLog;
 use App\Support\WeeklyHours;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -40,12 +42,25 @@ class KitchenHour extends Model
 
     public static function replaceWith(WeeklyHours $hours): void
     {
-        DB::transaction(function () use ($hours): void {
+        $previousHours = static::weeklyHours();
+
+        // The Kitchen hours section saves the hours every time, changed or not.
+        if ($hours->slots === $previousHours->slots) {
+            return;
+        }
+
+        DB::transaction(function () use ($hours, $previousHours): void {
             static::query()->delete();
 
             foreach ($hours->slots as $slot) {
                 static::query()->create($slot);
             }
+
+            app(AuditLog::class)->record(AuditArea::Settings, sprintf(
+                'Changed the kitchen hours from %s to %s',
+                implode(', ', $previousHours->describe()),
+                implode(', ', $hours->describe()),
+            ));
         });
     }
 }

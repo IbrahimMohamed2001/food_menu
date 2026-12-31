@@ -41,21 +41,26 @@ it('saves the nightly time as typed on the hotel\'s clock, and the disk levels',
     $this->actingAs(User::factory()->admin()->create());
     $this->travelTo('2026-12-20 10:00:00');
 
-    Livewire::test(BackupSettingsSection::class)
+    $trail = auditTrailOf(fn () => Livewire::test(BackupSettingsSection::class)
         ->fillForm([
             'nightly_time' => '02:00',
             'disk_warning_percent' => 90,
             'disk_warning_free_gigabytes' => 50,
         ])
         ->call('save')
-        ->assertHasNoFormErrors();
+        ->assertHasNoFormErrors());
 
     Notification::assertNotified('Backup settings saved');
     expect(BackupSetting::current())
         ->nightly_time->toBe('02:00')
         ->nightly_time_changed_at->toDateTimeString()->toBe('2026-12-20 10:00:00')
         ->disk_warning_percent->toBe(90)
-        ->disk_warning_free_gigabytes->toBe(50);
+        ->disk_warning_free_gigabytes->toBe(50)
+        ->and($trail)->toBe([
+            'Changed the time of the nightly backup from 03:00 to 02:00',
+            'Changed the disk warning from 80% to 90% full',
+            'Changed the disk warning from less than 10 GB to less than 50 GB free',
+        ]);
 });
 
 it('keeps the time the nightly time changed when only the disk levels change', function () {

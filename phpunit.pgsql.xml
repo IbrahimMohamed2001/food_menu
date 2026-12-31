@@ -22,6 +22,8 @@
         </include>
     </source>
     <php>
+        <!-- One process loads the whole application and all its screens, which needs more than PHP's default of 128 MB. -->
+        <ini name="memory_limit" value="512M"/>
         <!--
             Variables exported by the shell (for example an editor that loads .env into its terminals)
             must never reach the tests: RefreshDatabase would wipe the development database.

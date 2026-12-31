@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Observers\BackupSettingObserver;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -17,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $disk_warning_free_gigabytes
  */
 #[Fillable(['nightly_time', 'disk_warning_percent', 'disk_warning_free_gigabytes'])]
+#[ObservedBy(BackupSettingObserver::class)]
 class BackupSetting extends Model
 {
     /**

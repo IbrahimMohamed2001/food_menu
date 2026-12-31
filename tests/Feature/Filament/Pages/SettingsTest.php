@@ -25,7 +25,7 @@ it('shows administrators every section, each on its own tab', function () {
         ->assertSeeLivewire('modules.ordering.filament.settings.charges-section')
         ->assertSeeLivewire('modules.ordering.filament.settings.order-reminders-section')
         ->assertSeeLivewire('app.filament.settings.backup-settings-section')
-        ->assertSeeTextInOrder(['My preferences', 'Only for your account', 'Hotel profile', 'For the whole hotel', 'Kitchen hours', 'For the whole hotel', 'Charges', 'For the whole hotel', 'Order reminders', 'For the whole hotel', 'Backup settings', 'For the whole hotel'])
+        ->assertSeeTextInOrder(['My preferences', 'Only for your account', 'Hotel profile', 'For the whole hotel', 'Kitchen hours', 'For the whole hotel', 'Charges', 'For the whole hotel', 'Order reminders', 'For the whole hotel', 'Backup settings', 'For the whole hotel', 'Audit log', 'For the whole hotel'])
         ->assertSee('role="tablist"', escape: false);
 });
 

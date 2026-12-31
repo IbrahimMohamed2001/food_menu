@@ -28,6 +28,12 @@ class OrderingPlugin implements Plugin
             for: 'Modules\\Ordering\\Filament\\Resources',
         );
 
+        // The dashboard's widgets (M15).
+        $panel->discoverWidgets(
+            in: __DIR__.'/Filament/Widgets',
+            for: 'Modules\\Ordering\\Filament\\Widgets',
+        );
+
         // The sound for new orders and reminders, next to the notification bell on every page, for staff who handle orders.
         $panel->renderHook(
             PanelsRenderHook::USER_MENU_BEFORE,

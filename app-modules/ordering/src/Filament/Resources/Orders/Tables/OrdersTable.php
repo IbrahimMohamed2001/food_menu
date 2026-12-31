@@ -2,10 +2,12 @@
 
 namespace Modules\Ordering\Filament\Resources\Orders\Tables;
 
+use App\Filament\Tables\DateRangeFilter;
 use App\Support\Money;
 use Filament\Support\Enums\FontWeight;
 use Filament\Support\Enums\TextSize;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\Ordering\Filament\Resources\Orders\Actions\OrderStatusActions;
@@ -54,6 +56,14 @@ class OrdersTable
                     ->since()
                     ->dateTimeTooltip()
                     ->sortable(),
+            ])
+            ->filters([
+                SelectFilter::make('room')
+                    ->relationship('room', 'room_number')
+                    ->searchable()
+                    ->preload(),
+                DateRangeFilter::make('created_at')
+                    ->label('Placed'),
             ])
             ->poll('10s')
             ->recordActions(OrderStatusActions::forListRow());

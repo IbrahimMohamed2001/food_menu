@@ -2,6 +2,8 @@
 
 namespace Modules\Ordering\Actions;
 
+use App\Enums\AuditArea;
+use App\Support\AuditLog;
 use Modules\Ordering\Models\FoodOrderingSetting;
 
 /**
@@ -10,6 +12,8 @@ use Modules\Ordering\Models\FoodOrderingSetting;
  */
 final class PauseOrdering
 {
+    public function __construct(private AuditLog $auditLog) {}
+
     /**
      * @param  string|null  $message  Shown to guests on the tablet, e.g. "Kitchen closed until 7 AM".
      */
@@ -21,6 +25,10 @@ final class PauseOrdering
             'is_enabled' => false,
             'paused_message' => filled($message) ? trim($message) : null,
         ]);
+
+        $this->auditLog->record(AuditArea::Ordering, $settings->paused_message === null
+            ? 'Paused ordering'
+            : "Paused ordering, telling guests “{$settings->paused_message}”");
 
         return $settings;
     }

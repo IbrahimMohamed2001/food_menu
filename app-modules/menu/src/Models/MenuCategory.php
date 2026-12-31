@@ -2,8 +2,11 @@
 
 namespace Modules\Menu\Models;
 
+use App\Enums\AuditArea;
+use App\Support\AuditLog;
 use App\Support\WeeklyHours;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,8 +15,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Modules\Menu\Database\Factories\MenuCategoryFactory;
+use Modules\Menu\Observers\MenuCategoryObserver;
 
 #[Fillable(['name', 'description', 'image', 'sort_order', 'is_active'])]
+#[ObservedBy(MenuCategoryObserver::class)]
 class MenuCategory extends Model
 {
     /** @use HasFactory<MenuCategoryFactory> */
@@ -38,6 +43,7 @@ class MenuCategory extends Model
     public function items(): BelongsToMany
     {
         return $this->belongsToMany(MenuItem::class, 'menu_category_menu_item')
+            ->using(MenuListing::class)
             ->withPivot('sort_order')
             ->orderByPivot('sort_order')
             ->orderBy('menu_items.id');
@@ -61,9 +67,23 @@ class MenuCategory extends Model
 
     public function replaceHours(WeeklyHours $hours): void
     {
-        DB::transaction(function () use ($hours): void {
+        $previousHours = $this->weeklyHours();
+
+        // The category form saves the hours every time, changed or not.
+        if ($hours->slots === $previousHours->slots) {
+            return;
+        }
+
+        DB::transaction(function () use ($hours, $previousHours): void {
             $this->hours()->delete();
             $this->hours()->createMany($hours->slots);
+
+            app(AuditLog::class)->record(AuditArea::Menu, sprintf(
+                'Changed the hours of the category %s from %s to %s',
+                $this->name,
+                implode(', ', $previousHours->describe()),
+                implode(', ', $hours->describe()),
+            ));
         });
 
         $this->unsetRelation('hours');
