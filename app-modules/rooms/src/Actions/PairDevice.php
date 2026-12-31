@@ -2,6 +2,8 @@
 
 namespace Modules\Rooms\Actions;
 
+use App\Enums\AuditArea;
+use App\Support\AuditLog;
 use Illuminate\Support\Facades\DB;
 use Modules\Rooms\Exceptions\PairingCodeExpiredException;
 use Modules\Rooms\Exceptions\PairingCodeNotFoundException;
@@ -17,6 +19,8 @@ use Modules\Rooms\Models\DevicePairingCode;
  */
 final class PairDevice
 {
+    public function __construct(private AuditLog $auditLog) {}
+
     /**
      * @param  string  $code  The raw code entered by the user (any case, with or without dash).
      * @param  string|null  $deviceName  Friendly name from the tablet.
@@ -51,7 +55,8 @@ final class PairDevice
             $room = $pairingCode->room;
 
             // Revoke any existing device paired to this room.
-            $room->activeDevice?->revoke();
+            $previousDevice = $room->activeDevice;
+            $previousDevice?->revoke();
 
             // Create a new device row paired to the room.
             $device = Device::create([
@@ -66,6 +71,15 @@ final class PairDevice
                 'used_at' => now(),
                 'device_id' => $device->id,
             ]);
+
+            // The tablet has no account of its own, so the entry names whoever issued the code.
+            $this->auditLog->record(
+                AuditArea::Rooms,
+                $previousDevice === null
+                    ? "Paired a tablet to room {$room->room_number}"
+                    : "Paired a tablet to room {$room->room_number}, replacing the one before",
+                by: $pairingCode->createdByUser,
+            );
 
             return $device;
         });

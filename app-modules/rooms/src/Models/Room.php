@@ -3,13 +3,16 @@
 namespace Modules\Rooms\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Modules\Rooms\Database\Factories\RoomFactory;
+use Modules\Rooms\Observers\RoomObserver;
 
 #[Fillable(['room_number', 'floor', 'is_active'])]
+#[ObservedBy(RoomObserver::class)]
 class Room extends Model
 {
     /** @use HasFactory<RoomFactory> */
