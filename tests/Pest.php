@@ -2,6 +2,7 @@
 
 use App\Enums\BackupStatus;
 use App\Enums\BackupTrigger;
+use App\Models\AuditEntry;
 use App\Support\Backups\Backup;
 use App\Support\Backups\BackupRepository;
 use App\Support\Backups\DiskSpace;
@@ -98,6 +99,20 @@ function fakePgDump(): void
             return Process::result();
         },
     ]);
+}
+
+/**
+ * What the audit log says about a change: the entries recorded while it ran, oldest first.
+ *
+ * @return list<string>
+ */
+function auditTrailOf(Closure $change): array
+{
+    $lastId = (int) AuditEntry::query()->max('id');
+
+    $change();
+
+    return AuditEntry::query()->where('id', '>', $lastId)->oldest('id')->pluck('description')->all();
 }
 
 /**
