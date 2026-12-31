@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Filament\Settings\AuditSettingsSection;
 use App\Filament\Settings\BackupSettingsSection;
 use App\Filament\Settings\MyPreferencesSection;
 use App\Filament\Settings\SettingsSections;
@@ -43,5 +44,6 @@ class AppServiceProvider extends ServiceProvider
 
         app(SettingsSections::class)->add(MyPreferencesSection::class);
         app(SettingsSections::class)->add(BackupSettingsSection::class);
+        app(SettingsSections::class)->add(AuditSettingsSection::class);
     }
 }
