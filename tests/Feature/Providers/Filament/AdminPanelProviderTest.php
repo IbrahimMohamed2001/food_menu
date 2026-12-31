@@ -1,16 +1,26 @@
 <?php
 
 use App\Models\User;
+use Filament\Widgets\AccountWidget;
+use Modules\Menu\Filament\Resources\MenuCategories\MenuCategoryResource;
 
 it('redirects guests to the admin login page', function () {
     $this->get('/admin')->assertRedirect('/admin/login');
 });
 
-it('lets every staff role open the admin dashboard', function (string $role) {
+it('opens the dashboard for staff who handle orders, without a card to sign out', function (string $role) {
     $this->actingAs(User::factory()->{$role}()->create())
         ->get('/admin')
-        ->assertOk();
-})->with(['admin', 'menuManager', 'orderOperator']);
+        ->assertOk()
+        ->assertDontSeeLivewire(AccountWidget::class);
+})->with(['admin', 'orderOperator']);
+
+it('sends menu managers to the menu, because the dashboard has nothing for them', function () {
+    $this->actingAs(User::factory()->menuManager()->create());
+
+    $this->get('/admin')->assertRedirect(MenuCategoryResource::getUrl());
+    $this->get(MenuCategoryResource::getUrl())->assertOk()->assertDontSeeText('Dashboard');
+});
 
 it('does not offer public registration', function () {
     $this->get('/admin/register')->assertNotFound();
@@ -31,5 +41,5 @@ it('lists Settings in its own group at the bottom of the sidebar, for administra
 it('hides Settings from menu managers', function () {
     $this->actingAs(User::factory()->menuManager()->create());
 
-    $this->get('/admin')->assertOk()->assertDontSee('/admin/settings');
+    $this->get('/admin/profile')->assertOk()->assertDontSee('/admin/settings');
 });

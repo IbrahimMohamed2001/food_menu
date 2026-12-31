@@ -58,7 +58,7 @@ it('does not warn staff who cannot manage backups', function (string $role) {
     failedNightlyBackup();
     $this->actingAs(User::factory()->{$role}()->create());
 
-    $this->get('/admin')->assertOk();
+    $this->get('/admin/profile')->assertOk();
 
     Notification::assertNotNotified();
 })->with(['menuManager', 'orderOperator']);

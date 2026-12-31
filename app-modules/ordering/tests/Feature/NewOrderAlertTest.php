@@ -184,6 +184,6 @@ it('stays on the page for an account with the sound off, so it keeps up with the
 it('is left out for menu managers, who do not handle orders', function () {
     $this->actingAs(User::factory()->menuManager()->create());
 
-    $this->get('/admin')->assertOk()->assertDontSeeLivewire('ordering.new-order-alert');
+    $this->get('/admin/profile')->assertOk()->assertDontSeeLivewire('ordering.new-order-alert');
     Livewire::test(NewOrderAlert::class)->assertForbidden();
 });
