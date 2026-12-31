@@ -48,6 +48,22 @@ it('filters by area', function () {
         ->assertCanNotSeeTableRecords([$other]);
 });
 
+it('separates the orders from the other changes', function (string $tab, array $expectedAreas) {
+    $this->actingAs(User::factory()->admin()->create());
+    AuditEntry::query()->delete();
+    $entries = collect([AuditArea::Orders, AuditArea::Menu, AuditArea::Ordering])
+        ->mapWithKeys(fn (AuditArea $area): array => [$area->value => AuditEntry::factory()->create(['area' => $area])]);
+
+    Livewire::test(ListAuditEntries::class)
+        ->set('activeTab', $tab)
+        ->assertCanSeeTableRecords($entries->only($expectedAreas))
+        ->assertCanNotSeeTableRecords($entries->except($expectedAreas));
+})->with([
+    'all' => ['all', ['orders', 'menu', 'ordering']],
+    'orders' => ['orders', ['orders']],
+    'other changes' => ['other', ['menu', 'ordering']],
+]);
+
 it('filters by date on the hotel\'s clock, both dates included', function (array $dates, array $expectedTimes) {
     config(['app.display_timezone' => 'Africa/Cairo']);
     $this->actingAs(User::factory()->admin()->create());
