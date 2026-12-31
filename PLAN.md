@@ -1,7 +1,7 @@
 # Hotel Smart-Room Food Ordering System
 
 **Document type:** Product and Technical Reference Plan
-**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 as milestones M7–M15 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, M10 on 2026-12-20, M11 on 2026-12-21 and M12, M13 and M14 on 2026-12-29 and M15 on 2026-12-31, before the pilot. Phase 2's milestones are all delivered. Next: the pilot.
+**Status:** Phase 1 (MVP) delivered 2026-12-14. Phase 2 agreed 2026-12-15 and extended 2026-12-17 and 2026-12-31 as milestones M7–M16 (§17.2), with its decisions in §18.4. M7, M8 and M9 finished 2026-12-16, M10 on 2026-12-20, M11 on 2026-12-21 and M12, M13 and M14 on 2026-12-29 and M15 and M16 on 2026-12-31, before the pilot. Phase 2's milestones are all delivered. Next: the pilot.
 **Primary implementation:** Android (Kotlin) tablet app + Laravel 13 REST API + Filament 5 admin panel
 **Backend stack:** PostgreSQL 18 · Laravel Sanctum (device tokens) · InterNACHI/Modular (code modules)
 **Deployment model:** Separate backend installation and database for each hotel
@@ -10,6 +10,7 @@
 
 | Date | Change |
 | --- | --- |
+| 2026-12-31 | M16 (Realistic demo data) added and finished. The demo hotel has 60 days of orders and an audit log that tell the same story, three order operators in shifts, and charges (§17.2). The audit log now also records every status change of an order, with tabs that separate the orders from the other changes (§5.11). The API does not change. |
 | 2026-12-31 | M15 (Reports, order history and audit log) finished. The dashboard shows administrators and order operators how many orders are in each status now, and administrators the sales, the busiest hours and the best sellers (§9.4). The Orders screen filters by room and date, and administrators export the listed orders as CSV (§9.2). The Audit log screen lists what staff changed, and keeps it for 6 months until administrators choose another time in Settings (§5.1, §5.11). The API does not change. |
 | 2026-12-29 | M14 (Working hours) finished. A category can have serving hours, set on its form, and is hidden from the tablet outside them. Administrators set the kitchen hours, with a message for guests, in a new Kitchen hours section of the Settings screen, and ordering is closed outside them (§5.8, §9.1). The API's shape does not change: `/menu` and the refusals of `POST /orders` follow the clock (§7.4, §7.7). |
 | 2026-12-29 | M13 (Service charge, tax and delivery fee) finished. Administrators set the charges in a new Charges section, and the Settings screen's sections are now tabs (§9.1). Order totals include the charges, with menu prices with or without tax, and each order keeps the rates it was priced with (§6.2). The API gains `charges` in `/menu`, `prices_include_tax` in the order payload and `POST /orders/preview`, the exact totals of the cart (§7.4–7.6). |
@@ -676,13 +677,14 @@ Moved from Phase 2 to Phase 4 (agreed 2026-12-15). This design stays as the star
 | --- | --- | --- |
 | `id` | bigint | Primary key. |
 | `user_id` | bigint, nullable, indexed | The staff account. No foreign key, so entries outlive the account. `null` for a change made on the server, such as `app:create-admin`. |
-| `user_name` | string, nullable | The account's name at the time. |
-| `area` | string(20) | `menu`, `ordering`, `rooms`, `staff`, `backups` or `settings` (`App\Enums\AuditArea`). |
+| `user_name` | string, nullable | The account's name at the time. For a guest's cancellation, the tablet, such as "Tablet of room 305", without a `user_id`. |
+| `area` | string(20) | `orders`, `menu`, `ordering`, `rooms`, `staff`, `backups` or `settings` (`App\Enums\AuditArea`). |
 | `description` | text | The change in plain words, such as "Changed the price of Fruit Salad from EGP 60.00 to EGP 65.00". Never a password. |
 | `created_at` | timestamp, indexed | |
 
-- **What is recorded:** items (name, price, sold out, preparation time, description, photo, archiving), categories, their hours and the items in them, rooms, tablets paired and unpaired, staff accounts, roles and changed passwords, pausing and resuming, every hotel-wide setting, and backups downloaded or deleted. One entry for each changed field.
-- **What is not:** the display order, personal alert preferences, and order status changes, which have their own history (§5.5).
+- **What is recorded:** every status change of an order, with the reason for a rejection or cancellation (since M16), items (name, price, sold out, preparation time, description, photo, archiving), categories, their hours and the items in them, rooms, tablets paired and unpaired, staff accounts, roles and changed passwords, pausing and resuming, every hotel-wide setting, and backups downloaded or deleted. One entry for each changed field.
+- **What is not:** the display order, personal alert preferences, and orders being placed.
+- **Orders in both places:** the order's own history (§5.5) shows what happened to one order and is kept for good. The audit log shows what one staff member did across all orders, and expires with its other entries. A hotel with 100 orders a day adds about 400 short entries a day, some 70,000 in 6 months.
 - **How:** `App\Support\AuditLog` writes every entry. Model observers call it for edits, and the actions and pages for the rest. A change made with a query instead of a model fires no events, so it must call the recorder itself.
 - **A paired tablet** is recorded under the staff member who issued the code, because the tablet has no account.
 - **Retention:** `model:prune` runs every night at 04:00 on the hotel's clock and deletes entries older than `audit_settings.retention_months`.
@@ -1078,7 +1080,7 @@ Filament is the hotel-facing administration interface at `/admin`.
 | Rooms | Hotel | Administrator | Create and edit rooms, activate or deactivate them. Each room's tablet as **Online** or **Offline** (no contact for 15 minutes, or none since pairing), with its last contact and app version, and a **Tablet** filter: Online, Offline or Not paired. Pair tablet, Unpair tablet. **Pair tablet** opens a dialog with the code in large type, a Copy button (it reads "Copied" for 3 s, and also works over plain http), its expiry time, and a warning when the room already has a tablet. While the code waits to be used, the dialog checks every 3 s and switches to "Tablet paired", "expired", or "no longer works" (a newer code was issued). |
 | Staff | Hotel | Administrator | Create and edit staff accounts and roles. |
 | Backups | Hotel | Administrator | The backups on the server, newest first: when each was taken, what took it (Nightly, Before an update or Manual), its status, size and, for a failure, the reason. How full the server's disk is. **Back up now**, **Download** (streamed from disk, named after the hotel's name typed at installation and its local time, such as `nile-hotel-backup-2026-12-20-0300.zip`), **Delete** with confirmation, and **Delete selected**. The newest successful backup has no Delete and cannot be selected, so there is always one to restore (M10). |
-| Audit log | Hotel | Administrator | What staff changed, newest first: when, who, the area and the change in plain words (M15, §5.11). Search, and filters by staff member (deleted accounts included), area and date. Nothing on it can be changed. |
+| Audit log | Hotel | Administrator | What staff changed, newest first: when, who, the area and the change in plain words (M15, §5.11). Tabs for all entries, only the orders, and only the other changes (M16). Search, and filters by staff member (deleted accounts included), area and date. Nothing on it can be changed. |
 | Settings | Settings | Administrator, Order operator | One screen of sections, each with its own **Save** (M11) and its own tab (M13). An account with one section sees no tabs. An unsaved change stays in place while another tab is open. **My preferences**, "only for your account": the Sound, New orders, Guest cancellations and Order reminders switches (§9.3). For administrators only, "for the whole hotel": **Hotel profile**, the name and the logo (PNG, JPEG or WebP, up to 2 MB, no SVG), which the tablets show and the panel shows instead of the name, also on the login page, with the name in the browser tab; **Kitchen hours**, all day or time slots, with the message guests see while the kitchen is closed (M14); **Charges**, the service charge, the tax and the delivery fee, with switches for prices that include tax and for tax on the service charge and on the delivery fee (M13); **Order reminders**, the times after which staff are reminded of a late order (M12); and **Backup settings**, the nightly backup's time on the hotel's clock (03:00 until changed) and the two disk warning levels (80% full and less than 10 GB free); and **Audit log**, how many months entries are kept (6 until changed, M15). Leaving the screen with unsaved changes asks first. Saving the hotel profile does not reload the screen, and the top bar shows the new name and logo from the next page on. Menu managers do not see it. |
 
 There is no separate Devices screen: tablet status lives on the Rooms screen. The ordering pause stays on the Orders screen rather than in Settings, because staff use it every day. Restoring a backup is a command on the server, not a panel action, because the panel cannot safely replace its own database while it runs (M10).
@@ -1214,7 +1216,7 @@ Delivered 2026-12-14. §3.3 summarizes what it includes.
 
 ### Phase 2: Operational improvements (agreed 2026-12-15)
 
-Nine milestones, M7 to M15, with a pilot at one hotel after M10. §17.2 describes them:
+Ten milestones, M7 to M16, with a pilot at one hotel after M10. §17.2 describes them:
 
 - M7: Phase 1 follow-ups.
 - M8: Unreliable connections: duplicate-order protection, a cached menu and guest cancellation.
@@ -1226,6 +1228,7 @@ Nine milestones, M7 to M15, with a pilot at one hotel after M10. §17.2 describe
 - M13: Service charge, tax and delivery fee.
 - M14: Working hours.
 - M15: Reports, order history and audit log.
+- M16: Realistic demo data.
 
 ### Phase 3: Configurable menu options
 
@@ -1434,6 +1437,7 @@ The order puts daily operation first. M7 settles Phase 1's loose ends on the Ord
 | M13 | Service charge, tax and delivery fee | Configured charges, with prices with or without tax, rate snapshots on orders and exact totals in the cart. | M11 |
 | M14 | Working hours | Category hours, such as a breakfast menu, and kitchen hours. | M11 |
 | M15 | Reports, order history and audit log | A dashboard, history filters with CSV export, and a log of staff changes. | M13 |
+| M16 | Realistic demo data | A demo hotel with 60 days of orders and a matching audit log, and order status changes in the audit log. | M15 |
 
 #### M7: Phase 1 follow-ups
 
@@ -1617,7 +1621,7 @@ What M13 delivers:
 - **An order does not store the two "taxed" switches,** only the rates and the mode, as agreed. Its tax amount shows what was taxed.
 - **The tax sits below the total when prices include it,** on the order page and in the contract, because above the total it reads as added.
 - **Settings tabs:** each section has a tab, as planned for when the screen grew long. All tabs stay on the page, so unsaved changes survive a look at another tab, and the address keeps the open one.
-- **The demo hotel has no charges,** so the demo orders keep their totals. Set some under Settings to try them.
+- **The demo hotel has no charges,** so the demo orders keep their totals. Set some under Settings to try them. (Since M16 it charges 12% service and 14% tax.)
 - **Browser walkthrough** in headless Chrome, with the demo data in a separate database: the tabs, a change in Charges that stayed unsaved while Order reminders was saved, and orders placed through the API whose totals matched their preview and the order page, with prices without and with tax. It found no problem. Firefox and Safari are not tested.
 
 #### M14: Working hours
@@ -1658,6 +1662,22 @@ What M13 delivers:
 - **Two new indexes** on the order tables keep the dashboard and the date filter fast as orders add up over the years.
 - **Browser walkthrough** in headless Chrome, with 400 more orders in a separate database, as each of the three roles: the dashboard on a desktop and a phone, light and dark, the filters, the CSV download, the audit log and its setting. It led to three changes: solid bars in the chart, which were too pale to see, no description above the Sales cards, which pushed them off a phone's screen, and the audit log's breadcrumb. Firefox and Safari are not tested.
 
+#### M16: Realistic demo data
+
+**Why:** the demo's 14 orders over three days left the dashboard almost bare and the audit log empty, for development and for showing the product.
+
+- **Orders:** about 650 over 60 days, at breakfast, lunch and dinner hours, busier on Fridays and Saturdays. Some are rejected or cancelled. The 14 recent orders in every status stay.
+- **Audit log:** some 65 changes to the menu, rooms, staff and settings, beside the status changes of the orders. The orders follow them: nothing is ordered while it is sold out or while ordering is paused, and a new price applies from its change on.
+- **Order status changes in the audit log** (§5.11), with tabs on the screen that separate them from the other changes.
+
+**Delivered 2026-12-31**, before the pilot. Its questions are in §18.4 B (36–38). Choices made on the way:
+
+- **Written by the application's own code.** Each event plays with the clock set to its time, through the same actions and observers as in the panel, so the wording and the histories cannot drift from the real ones. `DemoTimeline` plays the events of all orders in the order they happened, because order numbers and the audit log follow it.
+- **The same hotel every time.** The random numbers have a fixed seed, and the times are relative to the moment of seeding.
+- **It ends where the other demo seeders left it:** the same prices, sold-out items, rooms and roles. Only the charges are new.
+- **No backups, tablets or hours.** The demo has no backups or tablets for entries about them to match, and kitchen hours would keep a development tablet from ordering at night.
+- **Earlier status changes are not added to the audit log** of an existing installation. They stay in each order's own history.
+
 ---
 
 ## 18. Decisions and Open Questions
@@ -1672,7 +1692,7 @@ What M13 delivers:
 | Android app | Kotlin, on Android 14 tablets. |
 | Database | PostgreSQL 18 for development (Docker) and production. In-memory SQLite for the test suite. |
 | Test isolation | The suite can never use the development database: `phpunit.xml` forces in-memory SQLite and `tests/TestCase` refuses any other database except one named `*_testing` (§16). `phpunit.pgsql.xml` runs the same suite on PostgreSQL in `food_menu_testing`. |
-| Demo data | `php artisan migrate:fresh --seed` builds a demo hotel with staff, rooms, the menu from the demo file, and orders in every status. No tablet is seeded. Seeding is refused in production (README, agreed 2026-12-14). |
+| Demo data | `php artisan migrate:fresh --seed` builds a demo hotel with staff, rooms, the menu from the demo file, and 60 days of orders with a matching audit log (M16). No tablet is seeded. Seeding is refused in production (README, agreed 2026-12-14). |
 | Deployment isolation | Separate backend and database per hotel. |
 | Hosting | In the cloud or on-premises (server, mini PC or Raspberry Pi), per hotel contract, from one installation package (M10, §2.3). Agreed 2026-12-15. How a cloud hotel is hosted is open (§18.4 B question 27). |
 | HTTPS | Every installation, with no HTTP mode. Each hotel has a name and a Let's Encrypt certificate that renews automatically (§2.3). Moved from M10 to Phase 4 on 2026-12-17, until the company decides on a domain (§18.4 B question 27). Installations, the pilot included, run over plain HTTP until then (question 25). |
@@ -1721,7 +1741,7 @@ What M13 delivers:
 | Order reminders | Delivered in M12 (§9.3). For orders that stay too long in one status, found by the panel's own check, with no extra process (agreed 2026-12-17). |
 | Charges | Delivered in M13. Service charge, tax and delivery fee, with prices with or without tax, chosen per hotel (§6.2). |
 | Working hours | Delivered in M14 (§5.8). Category hours, set on the category form, and kitchen hours. Closed categories are hidden from the tablet. Single items have no hours. |
-| Audit log | Delivered in M15 (§5.11). Our own table and screen, no package. Entries are kept for 6 months until administrators choose another time (agreed 2026-12-31). |
+| Audit log | Delivered in M15 (§5.11). Our own table and screen, no package. Order status changes are included since M16. Entries are kept for 6 months until administrators choose another time (agreed 2026-12-31). |
 | Reports | Delivered in M15 (§9.4). Revenue counts delivered orders on the day they were placed. Order operators see the order counts, and only administrators the sales and the CSV export (agreed 2026-12-31). |
 | PMS integration | Phase 4. |
 
@@ -1804,6 +1824,9 @@ These choices were made while building the Orders screen and were agreed on 2026
 | 33 | M15 | What is "this week" on the dashboard? | The last 7 days, today included, because the first day of the week differs by country. The busiest hours and best sellers cover the last 30 days (agreed 2026-12-31). |
 | 34 | M15 | Who sees the reports? | Order operators see how many orders are in each status and how many were delivered today. The sales, the charts and the CSV export are for administrators (agreed 2026-12-31). |
 | 35 | M15 | What does the audit log cover beyond the plan? | Every hotel-wide setting, and backups downloaded or deleted, because a backup holds all of the hotel's data (agreed 2026-12-31). |
+| 36 | M16 | Do order status changes go into the audit log too? | Yes, beside the order's own history, so administrators can follow what one staff member did across orders. Tabs keep the other changes easy to find (agreed 2026-12-31). |
+| 37 | M16 | How much history does the demo hotel have? | 60 days, which fills the 30-day charts and leaves older orders for the date filters (agreed 2026-12-31). |
+| 38 | M16 | What else changes in the demo hotel? | Two more order operators, with English names, so three work in shifts, and 12% service charge and 14% tax. It keeps no kitchen hours (agreed 2026-12-31). |
 
 ---
 

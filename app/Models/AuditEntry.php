@@ -13,12 +13,12 @@ use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * One change a staff member made, in plain words (M15). App\Support\AuditLog writes the entries,
+ * One change a staff member made, or a guest's cancellation, in plain words (M15). App\Support\AuditLog writes the entries,
  * and nothing edits them. The nightly model:prune deletes them after the time administrators set
  * on the Settings page.
  *
  * The staff member's name is kept as it was, so the entry still reads right once the account is
- * renamed or deleted. An entry without one was made on the server, such as by app:create-admin.
+ * renamed or deleted. An entry without a name was made on the server, such as by app:create-admin.
  *
  * @property ?int $user_id
  * @property ?string $user_name

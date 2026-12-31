@@ -18,16 +18,17 @@ use Illuminate\Support\Facades\Auth;
 final class AuditLog
 {
     /**
-     * @param  User|null  $by  Who made the change, when it is not the signed-in staff member.
+     * @param  User|string|null  $by  Who made the change, when it is not the signed-in staff member. A name alone
+     *                                stands for someone without an account, such as a guest at a room's tablet.
      */
-    public function record(AuditArea $area, string $description, ?User $by = null): AuditEntry
+    public function record(AuditArea $area, string $description, User|string|null $by = null): AuditEntry
     {
         // The panel's guard by name: on the API, the default guard's user is a tablet.
-        $user = $by ?? Auth::guard('web')->user();
+        $user = is_string($by) ? null : $by ?? Auth::guard('web')->user();
 
         return AuditEntry::query()->create([
             'user_id' => $user?->getKey(),
-            'user_name' => $user?->name,
+            'user_name' => is_string($by) ? $by : $user?->name,
             'area' => $area,
             'description' => $description,
         ]);

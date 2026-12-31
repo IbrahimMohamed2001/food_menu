@@ -64,17 +64,21 @@ Some editors load `.env` into their terminals, such as VS Code with `python.term
 
 `php artisan migrate:fresh --seed` fills the database with a demo hotel:
 
-- **Staff.** One account per role, all with the password `password`:
+- **Staff.** Five accounts, all with the password `password`:
 
   | Email | Role | Can |
   | --- | --- | --- |
   | `admin@example.com` | Administrator | everything, including staff, rooms, sales reports and the audit log |
   | `menu@example.com` | Menu manager | categories and items |
   | `orders@example.com` | Order operator | orders and their counts on the dashboard, the Pause ordering switch, and the sold-out switch on the Items list |
+  | `emily@example.com`, `james@example.com` | Order operator | the same. Emily Carter works mornings, James Wilson evenings, and `orders@example.com` nights and their days off |
 
 - **Rooms.** Twelve rooms on three floors. Room 105 is inactive. No tablet is paired.
 - **Menu.** Ten categories and 27 items with photos. Some items appear in two categories, three are sold out and one is archived. The Kids category is inactive. The data and photos are in `app-modules/menu/database/seeders/demo/`.
-- **Orders.** Fourteen orders from the last three days, covering every status with its full history. The two pending orders also appear in the staff notification bell.
+- **Orders.** About 650 orders from the last 60 days, up to now. Fourteen of the last three days cover every status, and the two pending ones also appear in the staff notification bell. Orders include 12% service charge and 14% tax, which are set under Settings, so a tablet's orders include them too.
+- **Audit log.** What staff did in those 60 days: every status change, and changes to the menu, rooms, staff and settings. The orders match it, so nothing is ordered while it is marked sold out.
+
+The history is the same each time, relative to the moment of seeding, which takes about 20 seconds.
 
 The seeder refuses to run when `APP_ENV=production`, even with `--force`. A hotel's production installation starts empty and gets its first account from `php artisan app:create-admin`.
 

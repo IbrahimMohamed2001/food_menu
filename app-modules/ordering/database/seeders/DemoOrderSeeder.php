@@ -2,37 +2,33 @@
 
 namespace Modules\Ordering\Database\Seeders;
 
-use App\Enums\StaffRole;
-use App\Models\User;
-use App\Support\Money;
-use Illuminate\Database\Eloquent\Collection;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Carbon;
-use Modules\Menu\Models\MenuItem;
+use Illuminate\Support\Facades\DB;
 use Modules\Ordering\Actions\ChangeOrderStatus;
 use Modules\Ordering\Enums\OrderStatus;
 use Modules\Ordering\Events\OrderPlaced;
-use Modules\Ordering\Models\FoodOrderingSetting;
-use Modules\Ordering\Models\Order;
-use Modules\Rooms\Models\Room;
-use RuntimeException;
 
 /**
- * Creates orders in every status, so each tab of the Orders screen has rows.
+ * Creates two months of orders, and the audit log of what staff did meanwhile.
+ *
+ * The orders below are the newest: one or more in every status, so each tab of the Orders screen
+ * has rows. DemoHistory adds the finished orders and the staff changes before and between them.
  *
  * Times are relative to now, so the demo looks current whenever it is seeded. Orders older
- * than a day appear on the Orders screen but never on a room's tablet.
+ * than a day appear on the Orders screen but never on a room's tablet. Only the pending orders
+ * notify staff, because the others have already been dealt with.
  *
- * Each status change goes through ChangeOrderStatus with the clock set to the time of the
- * change, so every history is one the application could have produced. Only the pending
- * orders notify staff, because the others have already been dealt with.
- *
- * Needs the demo staff, rooms and menu.
+ * Needs the demo staff, rooms and menu, and model events, which write the audit log.
  */
 class DemoOrderSeeder extends Seeder
 {
     /**
-     * Oldest first, so order numbers rise with time.
+     * Soon after the order for it was rejected.
+     */
+    public const int FONDANT_SOLD_OUT_MINUTES_AGO = 177;
+
+    /**
      * A line is [item name, quantity, note]; a change is [status, minutes ago, reason].
      *
      * @var list<array{room: string, placed_minutes_ago: int, notes?: string, lines: list<array{0: string, 1: int, 2?: string}>, changes: list<array{0: OrderStatus, 1: int, 2?: string}>}>
@@ -126,24 +122,30 @@ class DemoOrderSeeder extends Seeder
         ],
     ];
 
-    public function run(ChangeOrderStatus $changeOrderStatus): void
+    /**
+     * @param  int  $days  How many days of finished orders and staff changes come before today's orders.
+     */
+    public function run(ChangeOrderStatus $changeOrderStatus, int $days = 60): void
     {
-        $rooms = Room::query()->get()->keyBy('room_number');
-        $menuItems = MenuItem::withTrashed()->get()->keyBy('name');
-        $orderOperator = User::query()->where('role', StaffRole::OrderOperator)->first()
-            ?? throw new RuntimeException('The demo orders need an order operator. Run DemoStaffSeeder first.');
+        $hotel = new DemoHotel($changeOrderStatus);
+        $timeline = new DemoTimeline;
 
-        $previousTestNow = Carbon::getTestNow();
-        $now = Carbon::now();
+        // One transaction is much faster than one for each of the thousands of changes, and leaves nothing half-seeded.
+        DB::transaction(function () use ($hotel, $timeline, $days): void {
+            (new DemoHistory($hotel, $timeline))->schedule($days);
+            $this->scheduleOrders($hotel, $timeline);
 
-        try {
-            foreach (self::ORDERS as $orderData) {
-                $room = $rooms->get($orderData['room'])
-                    ?? throw new RuntimeException("The demo orders need room {$orderData['room']}. Run DemoRoomSeeder first.");
+            $timeline->play();
+        });
+    }
 
-                Carbon::setTestNow($now->copy()->subMinutes($orderData['placed_minutes_ago']));
+    private function scheduleOrders(DemoHotel $hotel, DemoTimeline $timeline): void
+    {
+        $now = CarbonImmutable::now();
 
-                $order = $this->placeOrder($room, $orderData['lines'], $orderData['notes'] ?? null, $menuItems);
+        foreach (self::ORDERS as $orderData) {
+            $timeline->at($now->subMinutes($orderData['placed_minutes_ago']), function () use ($hotel, $timeline, $now, $orderData): void {
+                $order = $hotel->placeOrder($hotel->room($orderData['room']), $orderData['lines'], $orderData['notes'] ?? null);
 
                 if ($orderData['changes'] === []) {
                     OrderPlaced::dispatch($order);
@@ -152,63 +154,9 @@ class DemoOrderSeeder extends Seeder
                 foreach ($orderData['changes'] as $change) {
                     [$status, $minutesAgo, $reason] = $change + [2 => null];
 
-                    Carbon::setTestNow($now->copy()->subMinutes($minutesAgo));
-
-                    $changeOrderStatus->execute($order, $status, $orderOperator, $reason);
+                    $timeline->at($now->subMinutes($minutesAgo), fn () => $hotel->moveOrder($order, $status, $reason));
                 }
-            }
-        } finally {
-            Carbon::setTestNow($previousTestNow);
+            });
         }
-    }
-
-    /**
-     * Saves an order the way PlaceOrder does, but without a tablet, because no demo room has one.
-     *
-     * @param  list<array{0: string, 1: int, 2?: string}>  $lines
-     * @param  Collection<string, MenuItem>  $menuItems
-     */
-    private function placeOrder(Room $room, array $lines, ?string $notes, Collection $menuItems): Order
-    {
-        $orderItems = array_map(function (array $line) use ($menuItems): array {
-            [$itemName, $quantity] = $line;
-
-            $menuItem = $menuItems->get($itemName)
-                ?? throw new RuntimeException("The demo orders need the menu item [{$itemName}]. Run DemoMenuSeeder first.");
-
-            return [
-                'menu_item_id' => $menuItem->id,
-                'name_snapshot' => $menuItem->name,
-                'unit_price_snapshot' => $menuItem->price,
-                'quantity' => $quantity,
-                'line_total' => $menuItem->price * $quantity,
-                'notes' => $line[2] ?? null,
-            ];
-        }, $lines);
-
-        $subtotal = array_sum(array_column($orderItems, 'line_total'));
-
-        $order = Order::query()->create([
-            'room_id' => $room->id,
-            'status' => OrderStatus::Pending,
-            'currency' => Money::currency(),
-            'subtotal' => $subtotal,
-            'tax_amount' => 0,
-            'service_charge' => 0,
-            'delivery_fee' => 0,
-            'total' => $subtotal,
-            'notes' => $notes,
-            'expected_preparation_minutes' => FoodOrderingSetting::current()
-                ->expectedPreparationMinutes($menuItems->toBase()->only(array_column($lines, 0))),
-        ]);
-
-        $order->items()->createMany($orderItems);
-
-        $order->statusHistories()->create([
-            'old_status' => null,
-            'new_status' => OrderStatus::Pending,
-        ]);
-
-        return $order;
     }
 }
