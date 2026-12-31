@@ -3,6 +3,7 @@
 namespace Modules\Menu\Database\Seeders;
 
 use App\Support\Money;
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\File;
 use Illuminate\Support\Facades\File as Filesystem;
@@ -20,6 +21,8 @@ use Modules\Menu\Models\MenuItem;
  */
 class DemoMenuSeeder extends Seeder
 {
+    use WithoutModelEvents;
+
     private const DEMO_DIRECTORY = __DIR__.'/demo';
 
     public function run(): void

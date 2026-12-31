@@ -2,6 +2,7 @@
 
 namespace Modules\Rooms\Database\Seeders;
 
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Modules\Rooms\Models\Room;
 
@@ -12,6 +13,8 @@ use Modules\Rooms\Models\Room;
  */
 class DemoRoomSeeder extends Seeder
 {
+    use WithoutModelEvents;
+
     /**
      * @var list<array{room_number: string, floor: string, is_active: bool}>
      */
