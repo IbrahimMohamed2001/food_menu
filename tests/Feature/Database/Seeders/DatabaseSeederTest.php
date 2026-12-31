@@ -1,19 +1,23 @@
 <?php
 
+use App\Enums\AuditArea;
 use App\Enums\StaffRole;
+use App\Models\AuditEntry;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Modules\Ordering\Enums\OrderStatus;
 use Modules\Ordering\Models\Order;
 
-it('seeds a staff account for every role, rooms without tablets, and orders in every status', function () {
+it('seeds staff in every role, rooms without tablets, orders in every status and an audit log', function () {
     Storage::fake('public');
 
     $this->seed();
 
     $staff = User::query()->orderBy('role')->get();
-    expect($staff->pluck('role')->all())->toBe([StaffRole::Admin, StaffRole::MenuManager, StaffRole::OrderOperator])
+    expect($staff->pluck('role')->all())->toBe([
+        StaffRole::Admin, StaffRole::MenuManager, StaffRole::OrderOperator, StaffRole::OrderOperator, StaffRole::OrderOperator,
+    ])
         ->and($staff->every(fn (User $staffMember): bool => Hash::check('password', $staffMember->password)))->toBeTrue();
     $this->assertDatabaseEmpty('devices');
     expect(Order::query()->distinct()->orderBy('status')->pluck('status')->all())->toBe([
@@ -25,6 +29,9 @@ it('seeds a staff account for every role, rooms without tablets, and orders in e
         OrderStatus::Preparing,
         OrderStatus::Ready,
         OrderStatus::Rejected,
+    ]);
+    expect(AuditEntry::query()->distinct()->orderBy('area')->pluck('area')->all())->toBe([
+        AuditArea::Menu, AuditArea::Ordering, AuditArea::Orders, AuditArea::Rooms, AuditArea::Settings, AuditArea::Staff,
     ]);
 });
 
