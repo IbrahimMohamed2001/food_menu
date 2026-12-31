@@ -7,6 +7,7 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\Ordering\Enums\OrderStatus;
+use Modules\Ordering\Filament\Resources\Orders\Actions\ExportOrdersAction;
 use Modules\Ordering\Filament\Resources\Orders\Actions\PauseOrderingAction;
 use Modules\Ordering\Filament\Resources\Orders\Actions\ResumeOrderingAction;
 use Modules\Ordering\Filament\Resources\Orders\OrderResource;
@@ -37,6 +38,7 @@ class ListOrders extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ExportOrdersAction::make(),
             PauseOrderingAction::make(),
             ResumeOrderingAction::make(),
         ];

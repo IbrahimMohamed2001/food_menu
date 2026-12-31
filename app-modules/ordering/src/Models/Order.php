@@ -105,6 +105,14 @@ class Order extends Model
     }
 
     /**
+     * The change that marked the order delivered, if it was.
+     */
+    public function deliveredStatusHistory(): HasOne
+    {
+        return $this->hasOne(OrderStatusHistory::class)->where('new_status', OrderStatus::Delivered);
+    }
+
+    /**
      * When the order reached its current status.
      */
     public function inStatusSince(): CarbonImmutable
