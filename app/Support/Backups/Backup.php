@@ -57,6 +57,14 @@ final readonly class Backup
         return $this->status === BackupStatus::Succeeded;
     }
 
+    /**
+     * When the backup was taken, on the hotel's clock, such as "20 Dec 2026, 03:00".
+     */
+    public function describeStart(): string
+    {
+        return $this->startedAt->setTimezone(config('app.display_timezone'))->format('j M Y, H:i');
+    }
+
     public function archiveFileName(): string
     {
         return "{$this->id}.zip";

@@ -2,6 +2,7 @@
 
 use App\Enums\BackupStatus;
 use App\Enums\BackupTrigger;
+use App\Models\AuditEntry;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 
@@ -9,12 +10,16 @@ it('downloads a backup for administrators, named after the hotel and its local t
     Storage::fake('backups');
     config(['app.name' => 'Nile Hotel', 'app.display_timezone' => 'Africa/Cairo']);
     $backup = storeBackup(BackupTrigger::Nightly, '2026-12-20 01:00:00');
-    $this->actingAs(User::factory()->admin()->create());
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
 
     $response = $this->get(route('filament.admin.backups.download', ['backup' => $backup->id]));
 
     $response->assertOk()->assertDownload('nile-hotel-backup-2026-12-20-0300.zip');
-    expect($response->streamedContent())->toBe('archive contents');
+    expect($response->streamedContent())->toBe('archive contents')
+        ->and(AuditEntry::query()->latest('id')->first())
+        ->user_id->toBe($admin->id)
+        ->description->toBe('Downloaded the backup of 20 Dec 2026, 03:00');
 });
 
 it('returns 403 to staff who cannot manage backups', function () {

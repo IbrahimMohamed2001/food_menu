@@ -3,8 +3,10 @@
 namespace App\Filament\Pages;
 
 use App\Actions\Backups\CreateBackup;
+use App\Enums\AuditArea;
 use App\Enums\BackupTrigger;
 use App\Exceptions\BackupAlreadyRunningException;
+use App\Support\AuditLog;
 use App\Support\Backups\Backup;
 use App\Support\Backups\BackupRepository;
 use App\Support\Backups\DiskSpace;
@@ -161,6 +163,7 @@ class Backups extends Page implements HasTable
             }
 
             $backups->delete($backup);
+            app(AuditLog::class)->record(AuditArea::Backups, "Deleted the backup of {$backup->describeStart()}");
             $deletedCount++;
         }
 

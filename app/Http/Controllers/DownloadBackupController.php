@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\AuditArea;
+use App\Support\AuditLog;
 use App\Support\Backups\BackupRepository;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
@@ -15,7 +17,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class DownloadBackupController
 {
-    public function __invoke(string $backup, BackupRepository $backups): BinaryFileResponse
+    public function __invoke(string $backup, BackupRepository $backups, AuditLog $auditLog): BinaryFileResponse
     {
         Gate::authorize('manage-backups');
 
@@ -28,6 +30,8 @@ class DownloadBackupController
             Str::slug(config('app.name')),
             $found->startedAt->setTimezone(config('app.display_timezone'))->format('Y-m-d-Hi'),
         );
+
+        $auditLog->record(AuditArea::Backups, "Downloaded the backup of {$found->describeStart()}");
 
         return response()->download($backups->archivePath($found), $downloadName);
     }

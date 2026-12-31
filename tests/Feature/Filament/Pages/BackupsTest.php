@@ -62,9 +62,10 @@ it('deletes an older backup', function () {
     $older = storeBackup(BackupTrigger::Nightly, '2026-12-19 01:00:00');
     storeBackup(BackupTrigger::Nightly, '2026-12-20 01:00:00');
 
-    Livewire::test(Backups::class)->callAction(TestAction::make('delete')->table($older->id));
+    $trail = auditTrailOf(fn () => Livewire::test(Backups::class)->callAction(TestAction::make('delete')->table($older->id)));
 
     Storage::disk('backups')->assertMissing([$older->archiveFileName(), $older->manifestFileName()]);
+    expect($trail)->toBe(['Deleted the backup of 19 Dec 2026, 01:00']);
 });
 
 it('offers no delete for the newest successful backup', function () {
